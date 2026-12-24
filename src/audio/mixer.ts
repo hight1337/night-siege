@@ -10,6 +10,7 @@ export class Mixer {
   readonly music: GainNode;
   readonly musicIn: BiquadFilterNode;
   private readonly comp: DynamicsCompressorNode;
+  private readonly master: GainNode;
   private vol = { music: 0.24, sfx: 0.3 };
 
   /** Tests pass an OfflineAudioContext to measure the exact same signal path. */
@@ -28,13 +29,9 @@ export class Mixer {
     clip.curve = curve;
     this.comp.threshold.value = -16; this.comp.ratio.value = 5; this.comp.attack.value = 0.004; this.comp.release.value = 0.16; this.comp.knee.value = 12;
     this.musicIn.type = 'lowpass'; this.musicIn.frequency.value = 18000; this.musicIn.Q.value = 0.4;
-    // Tonal balance of the score: tuck the low end, open the top.
-    const low = c.createBiquadFilter(), high = c.createBiquadFilter();
-    low.type = 'lowshelf'; low.frequency.value = 170; low.gain.value = -2.5;
-    high.type = 'highshelf'; high.frequency.value = 3800; high.gain.value = 5;
-    this.musicIn.connect(low).connect(high).connect(this.music).connect(this.comp);
+    this.musicIn.connect(this.music).connect(this.comp);
     this.sfx.connect(this.comp);
-    this.comp.connect(clip).connect(c.destination);
+    this.master = c.createGain(); this.comp.connect(clip).connect(this.master).connect(c.destination);
     const n = Math.ceil(c.sampleRate * 1.5), room = c.createBuffer(2, n, c.sampleRate);
     for (let ch = 0; ch < 2; ch++) {
       const d = room.getChannelData(ch);
@@ -77,8 +74,9 @@ export class Mixer {
   }
   /** Muffle the score while the battle is frozen, open it back up on return. */
   muffle(on: boolean, speed = 0.12) { this.musicIn.frequency.setTargetAtTime(on ? 420 : 18000, this.ctx.currentTime, on ? speed : speed * 1.6); }
+  /** Silence while the player is in another window: a second copy of the game must not play on unseen. */
+  away(on: boolean) { this.master.gain.setTargetAtTime(on ? 0 : 1, this.ctx.currentTime, on ? 0.12 : 0.3); }
   /** Browsers only allow sound after a user gesture. */
   unlock() { if (this.ctx.state !== 'running' && !document.hidden) void this.ctx.resume(); }
 }
 
-export const mtof = (m: number) => 440 * 2 ** ((m - 69) / 12);

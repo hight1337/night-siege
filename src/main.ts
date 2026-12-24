@@ -5,7 +5,7 @@ import { Sfx } from './audio/sfx';
 import { bestiary } from './bestiary';
 import { Campaign } from './campaign';
 import { ENEMIES, type EnemyId, isBase, type SpellId, SPELLS, starsFor, TOWERS } from './game/data';
-import { LEVELS, placeOf } from './game/levels';
+import { LEVELS, PLACES, placeOf } from './game/levels';
 import { FIELDS } from './game/path';
 import { Lessons, type Tip } from './lessons';
 import { type Ev, Sim, type Tower } from './game/sim';
@@ -118,13 +118,13 @@ async function start() {
     clear(); screens.close(false); screens.hide(); hud.forget(); speed = 1;
     sim = new Sim(LEVELS[n - 1], camp.powers); sim.rest = 1e6; // the first wave waits for the player
     if (G) G.sim = sim;
-    stage.cutTo(0); hud.show(true); music.setMode('battle'); bare = ''; order = rank(sim);
+    stage.cutTo(0); hud.show(true); music.setScene(n >= PLACES[1].from ? 'lake' : 'pass'); bare = ''; order = rank(sim);
   }
   function toMap() {
     const from = sim?.level.n, won = outcome ? from! : 0, first = !!outcome && outcome.more === outcome.stars;
-    clear(); screens.showMap(won, first, from ? placeOf(from) : undefined); music.setMode('menu');
+    clear(); screens.showMap(won, first, from ? placeOf(from) : undefined); music.setScene('menu');
   }
-  function toTitle() { void travel(LEVELS[HOME - 1].field, () => { clear(); stage.cutTo(1); screens.showTitle(); music.setMode('menu'); }); }
+  function toTitle() { void travel(LEVELS[HOME - 1].field, () => { clear(); stage.cutTo(1); screens.showTitle(); music.setScene('menu'); }); }
   function setPaused(on: boolean) { paused = on; stage.dim = on ? 0.6 : 0; mix.muffle(on); }
   function pause() { if (!sim || sim.state !== 'play') return; cancel(); setPaused(true); screens.pause(); }
   function book(tab: Tab = 'merge', foe?: EnemyId) { if (!sim || sim.state !== 'play') return; cancel(); setPaused(true); screens.book(() => setPaused(false), sim.level.towers, tab, foe); }
@@ -284,8 +284,9 @@ async function start() {
     else if (e.code === 'KeyN' || e.code === 'Enter') sim!.callWave();
     else if (e.code === 'Tab') book();
   });
-  for (const k of ['pointerdown', 'keydown'] as const) addEventListener(k, () => mix.unlock());
+  for (const k of ['pointerdown', 'keydown'] as const) addEventListener(k, () => { mix.unlock(); mix.away(false); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) { void mix.ctx.suspend(); if (!paused && !(window as any).G) pause(); } else mix.unlock(); });
+  addEventListener('blur', () => mix.away(true)); addEventListener('focus', () => mix.away(false)); if (!document.hasFocus()) mix.away(true);
 
   // ---------------------------------------------------------------- frame
   function point(s: Sim) {
@@ -336,7 +337,7 @@ async function start() {
       if (!paused) hint(s); else hud.finger(null);
       if (s.state !== 'play' && !shown && (over += dt) > 2.6) { shown = true; stage.dim = s.state === 'won' ? 0.35 : 0.6; screens.result(s, outcome); }
       const king = s.enemies.some(e => ENEMIES[e.id].boss), front = s.enemies.reduce((m, e) => Math.max(m, e.d / s.field.roads[e.road].length), 0);
-      music.setIntensity(s.state !== 'play' ? 0 : king ? 1 : Math.min(0.9, s.enemies.length / 34 * 0.6 + front * 0.35));
+      music.setBattle(s.state !== 'play' ? 0 : Math.min(1, s.enemies.length / 34 * 0.65 + front * 0.35), king && s.state === 'play');
       sfx.frame(s, paused);
     }
     if (screens.onMap && !moving) return false; // the picture of the map hides the whole field
@@ -350,7 +351,7 @@ async function start() {
     void import('./dev-sheet').then(m => { G.sheet = (...a: [any, any]) => m.sheet(G, ...a); G.row = (...a: [any]) => m.row(G, ...a); G.pilot = (...a: [any]) => m.pilot(G, ...a); G.cover = () => m.cover(G); });
   }
 
-  stage.cutTo(1); stage.fade(1); screens.showTitle(); music.start(); music.setMode('menu');
+  stage.cutTo(1); stage.fade(1); screens.showTitle(); music.start(); music.setScene('menu');
   curtain.classList.add('done'); setTimeout(() => curtain.remove(), 800);
   let last = performance.now();
   stage.renderer.setAnimationLoop(() => {

@@ -1,94 +1,154 @@
-import { type Mixer, mtof } from './mixer';
+import type { Mixer } from './mixer';
+import { type Band, type Held, hz, nearest, type Struck, tune } from './instruments';
 
 /**
- * A night, not a song. Low men's voices hum chords that drift without a tune, wind passes, something is bowed far away.
- * In battle a skin drum beats slowly under it, unevenly enough never to become a rhythm to tap to; the king adds a grinding low fifth.
+ * Quiet company, not a song. A small string section and closed voices drift through warm chords, now and then a harp says a few notes
+ * and falls silent again. No figure ever comes back the same way. The lake is higher, thinner and made of glass; a boss brings a low pulse.
  */
-const AHEAD = 0.6, TICK = 120;
-const CHORDS: { notes: number[]; to: number[] }[] = [
-  { notes: [38, 45, 53, 57], to: [1, 2, 4] }, // D minor
-  { notes: [34, 46, 53, 57], to: [0, 3] }, // B flat over D's fifth
-  { notes: [31, 46, 50, 57], to: [0, 1, 4] }, // G minor, open top
-  { notes: [36, 43, 52, 55], to: [0, 2] }, // C
-  { notes: [33, 45, 51, 57], to: [0, 1] }, // A with a flat fifth leaning in
+type Place = 'menu' | 'pass' | 'lake';
+export type Scene = Place | 'boss-pass' | 'boss-lake';
+/** `n` is held by the section, `p` is what the harp may pick from, `to` are the chords that may follow. */
+interface Chord { n: number[]; p: number[]; to: number[] }
+interface Piece { chords: Chord[]; held: [Held, number][]; hand: Struck; /** Chance of a phrase over one chord. */ talk: number; /** Seconds of one chord. */ len: [number, number]; pace: number; drum: number; pulse?: boolean; gain: number }
+
+const D_MINOR: Chord[] = [
+  { n: [38, 50, 57, 65], p: [57, 62, 65, 69, 72, 76], to: [1, 3, 4] }, // D minor
+  { n: [34, 46, 53, 62], p: [58, 62, 65, 69, 74, 77], to: [2, 3] }, // B flat
+  { n: [41, 48, 57, 65], p: [60, 65, 69, 72, 76, 79], to: [3, 4, 0] }, // F
+  { n: [36, 48, 55, 64], p: [60, 64, 67, 72, 74, 76], to: [0, 5, 1] }, // C
+  { n: [43, 50, 58, 65], p: [58, 62, 65, 67, 70, 77], to: [0, 1, 3] }, // G minor
+  { n: [45, 52, 60, 67], p: [57, 60, 64, 67, 72, 76], to: [1, 0] }, // A minor
 ];
-const FAR = [62, 65, 69, 70, 74];
-type Layer = 'choir' | 'wind' | 'far' | 'drum' | 'dread';
+const E_MINOR: Chord[] = [
+  { n: [40, 52, 59, 67], p: [71, 74, 76, 79, 83, 86], to: [1, 2, 3] }, // E minor
+  { n: [36, 48, 55, 64], p: [71, 74, 76, 79, 83, 88], to: [2, 3] }, // C
+  { n: [43, 50, 59, 62], p: [71, 74, 79, 81, 83, 86], to: [3, 5, 0] }, // G
+  { n: [42, 50, 57, 66], p: [69, 74, 78, 81, 86], to: [0, 4, 1] }, // D over F sharp
+  { n: [47, 54, 62, 66], p: [69, 74, 78, 81, 83], to: [1, 2] }, // B minor
+  { n: [45, 52, 60, 67], p: [69, 74, 76, 79, 83, 88], to: [0, 1, 3] }, // A minor
+];
+const SIEGE: Chord[] = [
+  { n: [38, 45, 50, 57], p: [57, 62, 65, 69], to: [1, 2] }, // D minor
+  { n: [34, 46, 53, 58], p: [58, 62, 65, 70], to: [2, 3, 4] }, // B flat
+  { n: [43, 50, 55, 62], p: [58, 62, 67, 70], to: [0, 3] }, // G minor
+  { n: [33, 45, 52, 57], p: [57, 62, 64, 69], to: [0, 1] }, // A
+  { n: [39, 46, 51, 58], p: [58, 63, 67, 70], to: [0, 3] }, // E flat
+];
+const up = (c: Chord[], k: number) => c.map(x => ({ ...x, n: x.n.map(v => v + k), p: x.p.map(v => v + k) }));
+const PIECES: Record<Scene, Piece> = {
+  menu: { chords: D_MINOR, held: [['strings', 0.8], ['voices', 0.5]], hand: 'harp', talk: 0.8, len: [9, 13], pace: 0.72, drum: 0, gain: 1 },
+  pass: { chords: D_MINOR, held: [['strings', 1]], hand: 'harp', talk: 0.6, len: [9, 13], pace: 0.6, drum: 1, gain: 1 },
+  lake: { chords: E_MINOR, held: [['breath', 0.5], ['strings', 0.62]], hand: 'glass', talk: 0.65, len: [10, 15], pace: 0.8, drum: 0.7, gain: 1 },
+  'boss-pass': { chords: SIEGE, held: [['strings', 0.9], ['voices', 0.6]], hand: 'harp', talk: 0, len: [5.76, 5.76], pace: 0.48, drum: 1.1, pulse: true, gain: 1 },
+  'boss-lake': { chords: up(SIEGE, 2), held: [['strings', 0.7], ['voices', 0.6], ['breath', 0.3]], hand: 'glass', talk: 0.35, len: [5.76, 5.76], pace: 0.72, drum: 1, pulse: true, gain: 1 },
+};
+const AHEAD = 0.8, TICK = 150, STEP = 0.36;
+const pick = <T>(a: T[]) => a[(Math.random() * a.length) | 0], between = (a: number, b: number) => a + Math.random() * (b - a);
+
+/** One piece while it sounds. A new scene gets a new stand and the old one fades away with everything still ringing on it. */
+interface Stand { piece: Piece; out: GainNode; held: GainNode; hand: GainNode; drum: GainNode; pulse: GainNode; chord: number; next: number; beat: number; quiet: number }
 
 export class Music {
-  private layers = {} as Record<Layer, GainNode>;
-  private hall: ConvolverNode; private noise: AudioBuffer; private skin: AudioBuffer; private gust: BiquadFilterNode;
-  private timer = 0; private intensity = 0; private mode: 'menu' | 'battle' = 'menu';
-  private chord = 0; private nextChord = 0; private nextFar = 0; private nextDrum = 0; private stroke = 0;
-  private drones: OscillatorNode[] = [];
+  private readonly hall: ConvolverNode; private readonly dry: GainNode;
+  private band: Band | null = null; private stand: Stand | null = null;
+  private scene: Place = 'menu'; private boss = false; private intensity = 0; private timer = 0;
+  /** The players are ready. */
+  readonly ready: Promise<void>;
 
-  constructor(private mix: Mixer) {
-    const c = mix.ctx, sr = c.sampleRate;
-    this.hall = c.createConvolver();
-    const len = (sr * 5.5) | 0, ir = c.createBuffer(2, len, sr);
-    for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); let lp = 0; for (let i = 0; i < len; i++) { const t = i / len; lp += (Math.random() * 2 - 1 - lp) * (0.34 - t * 0.28); d[i] = lp * (1 - t) ** 2.6 * Math.min(1, i / 1400); } }
-    this.hall.buffer = ir; this.hall.connect(mix.musicIn);
-    const wet: Record<Layer, number> = { choir: 0.9, wind: 0.2, far: 1.3, drum: 0.45, dread: 0.5 };
-    for (const l of Object.keys(wet) as Layer[]) { const g = (this.layers[l] = c.createGain()), s = c.createGain(); g.gain.value = 0; s.gain.value = wet[l]; g.connect(mix.musicIn); g.connect(s).connect(this.hall); }
-    this.noise = c.createBuffer(2, sr * 6, sr);
-    for (let ch = 0; ch < 2; ch++) { const d = this.noise.getChannelData(ch); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
-    // Big loose skin: a falling low tone, its first two overtones and the slap of the hand.
-    this.skin = c.createBuffer(1, sr * 1.6, sr);
-    const d = this.skin.getChannelData(0); let a = 0, b = 0, e = 0, lp = 0;
-    for (let i = 0; i < d.length; i++) { const t = i / sr, f = 58 + 34 * Math.exp(-t * 26); a += f / sr; b += f * 1.59 / sr; e += f * 2.14 / sr; lp += (Math.random() * 2 - 1 - lp) * 0.18; d[i] = Math.min(1, t * 700) * (Math.sin(a * 6.283) * Math.exp(-t * 4.6) + 0.38 * Math.sin(b * 6.283) * Math.exp(-t * 9) + 0.2 * Math.sin(e * 6.283) * Math.exp(-t * 14) + lp * 0.9 * Math.exp(-t * 48)); }
-    this.gust = c.createBiquadFilter(); this.gust.type = 'bandpass'; this.gust.Q.value = 1.6; this.gust.frequency.value = 420; this.gust.connect(this.layers.wind);
+  constructor(private readonly mix: Mixer, rest?: () => Promise<void>) {
+    const c = mix.ctx, sr = c.sampleRate, len = (sr * 4.2) | 0, ir = c.createBuffer(2, len, sr);
+    for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch), pre = (sr * (0.018 + ch * 0.004)) | 0; let lp = 0; for (let i = pre; i < len; i++) { const t = (i - pre) / sr; lp += (Math.random() * 2 - 1 - lp) * (0.08 + 0.3 * Math.exp(-t * 1.6)); d[i] = lp * Math.exp(-t * 1.7) * Math.min(1, t / 0.03) * Math.min(1, (len - i) / (sr * 0.5)); } }
+    this.hall = c.createConvolver(); this.hall.buffer = ir; this.dry = c.createGain(); this.dry.gain.value = 0.62;
+    // The bottom is kept lean: on small speakers it only booms.
+    const lean = c.createBiquadFilter(); lean.type = 'highpass'; lean.frequency.value = 58; lean.Q.value = 0.5;
+    this.dry.connect(lean); this.hall.connect(lean); lean.connect(mix.musicIn);
+    this.ready = tune(c, rest).then(b => { this.band = b; });
   }
-  start() {
-    if (this.timer) return;
-    const c = this.mix.ctx, t = c.currentTime, n = c.createBufferSource();
-    n.buffer = this.noise; n.loop = true; n.connect(this.gust); n.start();
-    for (const f of [mtof(26), mtof(26) * 1.004, mtof(33) * 0.998]) { const o = c.createOscillator(), l = c.createBiquadFilter(), g = c.createGain(); o.type = 'sawtooth'; o.frequency.value = f; l.type = 'lowpass'; l.frequency.value = 170; g.gain.value = 0.16; o.connect(l).connect(g).connect(this.layers.dread); o.start(); this.drones.push(o); }
-    this.nextChord = t + 0.1; this.nextFar = t + 7; this.nextDrum = t + 1.5;
-    this.timer = window.setInterval(() => this.schedule(c.currentTime + AHEAD), TICK);
+  start() { if (!this.timer) this.timer = window.setInterval(() => this.tick(), TICK); }
+  setScene(s: Place) { this.scene = s; this.intensity = 0; this.boss = false; }
+  setBattle(intensity: number, boss: boolean) { this.intensity = intensity; this.boss = boss; }
+  /** For listening tests: plays a whole stretch on an offline context. */
+  async prerender(seconds: number, scene: Scene, intensity: number) {
+    await this.ready; this.open(scene, 0.05); this.intensity = intensity; this.levels(0, 0.05);
+    this.write(seconds);
   }
-  setMode(m: 'menu' | 'battle') { this.mode = m; if (m === 'menu') this.intensity = 0; }
-  setIntensity(v: number) { this.intensity = v; }
-  /** For listening tests: schedules a whole stretch on an offline context. */
-  prerender(seconds: number, intensity: (t: number) => number, mode: 'menu' | 'battle') { this.start(); clearInterval(this.timer); this.mode = mode; for (let t = 0; t < seconds; t += 0.25) { this.intensity = intensity(t); this.levels(t); this.schedule(t + 0.25, false); } }
 
-  private levels(t: number) {
-    const i = this.intensity, war = this.mode === 'battle', to = (l: Layer, v: number, s: number) => this.layers[l].gain.setTargetAtTime(v, t, s);
-    to('choir', 0.34 - i * 0.06, 2.5); to('wind', war ? 0.1 : 0.15, 3); to('far', war ? 0.12 * (1 - i * 0.7) : 0.18, 2);
-    to('drum', war ? Math.max(0, i - 0.12) * 0.75 : 0, 1.6); to('dread', war ? i * i * 0.5 : 0, 2.2);
+  private tick() {
+    const c = this.mix.ctx, t = c.currentTime;
+    if (!this.band || c.state !== 'running') return;
+    const want: Scene = this.boss && this.scene !== 'menu' ? `boss-${this.scene}` : this.scene;
+    if (!this.stand || this.stand.piece !== PIECES[want]) this.open(want, t + 0.05);
+    const s = this.stand!; if (s.next < t - 1) s.next = s.beat = t + 0.1;
+    this.levels(t, 1.8); this.write(t + AHEAD);
   }
-  private schedule(until: number, live = true) {
-    if (live) { if (this.mix.ctx.state !== 'running') return; this.levels(this.mix.ctx.currentTime); const n = this.mix.ctx.currentTime; if (this.nextChord < n - 2) this.nextChord = this.nextDrum = n + 0.1; }
-    while (this.nextChord < until) { const len = 9 + Math.random() * 5; this.hum(this.nextChord, len); this.breeze(this.nextChord, len); this.nextChord += len; }
-    while (this.nextFar < until) { this.bow(this.nextFar); this.nextFar += 11 + Math.random() * 15; }
-    while (this.nextDrum < until) { const i = this.intensity, beat = 1.7 - i * 0.62; this.drum(this.nextDrum, this.stroke % 4 === 0 ? 1 : 0.55); if (i > 0.45 && Math.random() < 0.5) this.drum(this.nextDrum + beat * 0.27, 0.32); this.stroke++; this.nextDrum += beat * (0.96 + Math.random() * 0.08) * (Math.random() < 0.16 ? 1.5 : 1); }
+  private open(scene: Scene, t: number) {
+    const c = this.mix.ctx, old = this.stand, piece = PIECES[scene], g = (to: AudioNode, wet = 0, v = 0) => { const n = c.createGain(); n.gain.value = v; n.connect(to); if (wet) { const w = c.createGain(); w.gain.value = wet; n.connect(w).connect(this.hall); } return n; };
+    if (old) { old.out.gain.cancelScheduledValues(t); old.out.gain.setTargetAtTime(0, t, 0.9); setTimeout(() => { old.out.disconnect(); for (const n of [old.held, old.hand, old.drum, old.pulse]) n.disconnect(); }, 9000); }
+    // The hall is fed before the fader of the stand, so the old piece rings out by itself.
+    const out = c.createGain(); out.gain.value = piece.gain; out.connect(this.dry);
+    this.stand = { piece, out, held: g(out, 0.5), hand: g(out, 0.75, 0.5), drum: g(out, 0.3), pulse: g(out, 0.22), chord: 0, next: t + (old ? 0.4 : 0.1), beat: t + (old ? 0.8 : 2), quiet: 4 + ((Math.random() * 4) | 0) };
   }
-  private hum(t: number, len: number) {
-    const c = this.mix.ctx, C = CHORDS[this.chord];
-    C.notes.forEach((n, i) => {
-      const out = c.createGain(), pan = c.createStereoPanner(), at = t + Math.random() * 1.6, end = t + len + 3.2;
-      pan.pan.value = [-0.1, 0.35, -0.45, 0.5][i];
-      out.gain.setValueAtTime(0, at); out.gain.linearRampToValueAtTime([0.5, 0.34, 0.26, 0.2][i], at + 3 + Math.random()); out.gain.setValueAtTime([0.5, 0.34, 0.26, 0.2][i], t + len - 1); out.gain.linearRampToValueAtTime(0, end);
-      // Closed mouths: two soft formants, the upper one opening a little and closing again.
-      const lo = c.createBiquadFilter(), hi = c.createBiquadFilter(), hg = c.createGain();
-      lo.type = 'lowpass'; lo.frequency.value = 430 + i * 110; lo.Q.value = 0.8;
-      hi.type = 'bandpass'; hi.Q.value = 5; hi.frequency.setValueAtTime(620, at); hi.frequency.linearRampToValueAtTime(820 + Math.random() * 240, at + len * 0.5); hi.frequency.linearRampToValueAtTime(600, end); hg.gain.value = 0.75;
-      for (const k of [-1, 0, 1]) { const o = c.createOscillator(), v = c.createOscillator(), vg = c.createGain(); o.type = 'sawtooth'; o.frequency.value = mtof(n); o.detune.value = k * 7 + Math.random() * 4; v.frequency.value = 3.6 + Math.random() * 1.4; vg.gain.value = 5; v.connect(vg).connect(o.detune); o.connect(lo); o.connect(hi); o.start(at); v.start(at); o.stop(end); v.stop(end); }
-      lo.connect(out); hi.connect(hg).connect(out); out.connect(pan).connect(this.layers.choir);
-    });
-    this.chord = C.to[Math.random() * C.to.length | 0];
+  private levels(t: number, slow: number) {
+    const s = this.stand!, i = this.intensity, to = (n: GainNode, v: number) => n.gain.setTargetAtTime(v, t, slow), P = s.piece;
+    to(s.held, P.pulse ? 0.44 : 0.42 + i * 0.1); to(s.hand, P.pulse ? 0.3 : 0.5 - i * 0.18);
+    to(s.drum, P.drum * (P.pulse ? 0.3 : Math.max(0, i - 0.15) * 0.3)); to(s.pulse, P.pulse ? 0.5 : 0);
   }
-  private breeze(t: number, len: number) { const f = this.gust.frequency; f.setTargetAtTime(300 + Math.random() * 420, t, len * 0.25); f.setTargetAtTime(260 + Math.random() * 200, t + len * 0.55, len * 0.25); }
-  /** One long far-off bowed note, now and then two. */
-  private bow(t: number) {
-    const c = this.mix.ctx, n = FAR[Math.random() * FAR.length | 0], len = 4.5 + Math.random() * 2.5;
-    for (const [m, g0] of Math.random() < 0.35 ? [[n, 0.2], [n - 5, 0.14]] : [[n, 0.24]]) {
-      const o = c.createOscillator(), v = c.createOscillator(), vg = c.createGain(), l = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner();
-      o.type = 'sawtooth'; o.frequency.setValueAtTime(mtof(m) * 0.985, t); o.frequency.linearRampToValueAtTime(mtof(m), t + 0.9);
-      v.frequency.value = 4.6; vg.gain.setValueAtTime(0, t); vg.gain.linearRampToValueAtTime(9, t + len * 0.6); v.connect(vg).connect(o.detune);
-      l.type = 'lowpass'; l.frequency.value = 1150; l.Q.value = 0.6; p.pan.value = Math.random() * 1.4 - 0.7;
-      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(g0, t + len * 0.45); g.gain.linearRampToValueAtTime(0, t + len);
-      o.connect(l).connect(g).connect(p).connect(this.layers.far); o.start(t); v.start(t); o.stop(t + len); v.stop(t + len);
+  private write(until: number) {
+    const s = this.stand!, P = s.piece;
+    while (s.next < until) {
+      const C = P.chords[s.chord], len = between(...P.len), still = --s.quiet <= 0;
+      this.section(s, C, s.next, len, still ? 0.6 : 1);
+      if (P.pulse) this.strokes(s, C, s.next, len);
+      if (!still && Math.random() < P.talk * (1 - this.intensity * 0.5)) this.phrase(s, C, s.next + between(0.6, 2.2), s.next + len - 1);
+      if (s.quiet <= -1) s.quiet = 5 + ((Math.random() * 5) | 0); // two chords without the harp, then on
+      s.chord = pick(C.to); s.next += len;
+    }
+    while (!P.pulse && s.beat < until) {
+      const i = this.intensity;
+      if (i > 0.15 && P.drum) { this.beat(s, s.beat, 1); if (Math.random() < 0.4 + i * 0.4) this.beat(s, s.beat + between(0.42, 0.5), 0.5); }
+      s.beat += between(2.5, 3.1) - i * 0.9;
     }
   }
-  private drum(t: number, gain: number) { const c = this.mix.ctx, s = c.createBufferSource(), g = c.createGain(); s.buffer = this.skin; s.playbackRate.value = 0.94 + Math.random() * 0.1; g.gain.value = gain * (0.85 + Math.random() * 0.2); s.connect(g).connect(this.layers.drum); s.start(t); }
+  private section(s: Stand, C: Chord, t: number, len: number, gain: number) {
+    const c = this.mix.ctx, fast = s.piece.pulse;
+    for (const [kind, g0] of s.piece.held) C.n.forEach((note, i) => {
+      if (kind === 'breath' && i < 2) return; if (kind === 'voices' && i < 1) return;
+      const m = kind === 'breath' ? note + 12 : note, take = nearest(this.band![kind], m), at = t + Math.random() * (fast ? 0.2 : 1.4), rise = fast ? 0.9 : between(2.4, 4), end = t + len + (fast ? 1.4 : 3.4);
+      const env = c.createGain(), soft = c.createBiquadFilter(), g = g0 * gain * [0.42, 0.44, 0.46, 0.44][i];
+      soft.type = 'lowpass'; soft.Q.value = 0.3; soft.frequency.setValueAtTime(1100, at); soft.frequency.linearRampToValueAtTime(between(2400, 3600), at + len * 0.5); soft.frequency.linearRampToValueAtTime(1100, end);
+      env.gain.setValueAtTime(0, at); env.gain.linearRampToValueAtTime(g, at + rise); env.gain.setValueAtTime(g, Math.max(at + rise, t + len - 0.4)); env.gain.linearRampToValueAtTime(0, end);
+      // Two halves of the section sit left and right and never play the same moment.
+      for (const side of [-1, 1]) { const o = c.createBufferSource(), p = c.createStereoPanner(); o.buffer = take.buf; o.loop = true; o.playbackRate.value = hz(m) / hz(take.note) * (1 + side * 0.0007); p.pan.value = side * (i ? 0.62 : 0.2); o.connect(p).connect(soft); o.start(at, Math.random() * take.buf.duration); o.stop(end + 0.05); }
+      soft.connect(env).connect(s.held);
+    });
+  }
+  /** A few notes that wander among those of the chord, each a little softer or later than expected. */
+  private phrase(s: Stand, C: Chord, t: number, end: number) {
+    const n = 2 + ((Math.random() * 4) | 0), P = s.piece; let k = (Math.random() * C.p.length) | 0;
+    for (let i = 0; i < n && t < end; i++) {
+      this.strike(s, P.hand, C.p[k], t, (i ? 0.6 : 0.8) * between(0.7, 1));
+      if (Math.random() < 0.16) this.strike(s, P.hand, C.p[(k + 2) % C.p.length], t + 0.05, 0.4);
+      const by = pick([-2, -1, -1, 1, 1, 2]); k += k + by < 0 || k + by >= C.p.length ? -by : by;
+      t += P.pace * pick([1, 1, 1.5, 2]) * between(0.95, 1.07);
+    }
+  }
+  private strike(s: Stand, kind: Struck, note: number, t: number, g0: number) {
+    const c = this.mix.ctx, take = nearest(this.band![kind], note), o = c.createBufferSource(), g = c.createGain(), l = c.createBiquadFilter(), p = c.createStereoPanner();
+    o.buffer = take.buf; o.playbackRate.value = hz(note) / hz(take.note); l.type = 'lowpass'; l.frequency.value = 2200 + g0 * 2600; g.gain.value = g0 * (kind === 'glass' ? 0.6 : 0.9); p.pan.value = between(-0.35, 0.35);
+    o.connect(l).connect(g).connect(p).connect(s.hand); o.start(t);
+  }
+  /** Low bows for a boss: groups of three, some strokes left out, never the same bar twice. */
+  private strokes(s: Stand, C: Chord, t: number, len: number) {
+    const c = this.mix.ctx, take = nearest(this.band!.strings, C.n[1]);
+    for (let i = 0, n = Math.round(len / STEP); i < n; i++) {
+      const strong = i % 6 === 0, at = t + i * STEP + Math.random() * 0.012;
+      if (strong) this.beat(s, at, i ? 0.7 : 1); else if (i % 6 === 4 && Math.random() < 0.5) this.beat(s, at, 0.35);
+      if (!strong && Math.random() < 0.3) continue;
+      const note = i % 6 === 3 && Math.random() < 0.5 ? C.n[1] + 7 : C.n[1], o = c.createBufferSource(), g = c.createGain(), l = c.createBiquadFilter(), v = strong ? 0.6 : between(0.26, 0.4);
+      o.buffer = take.buf; o.playbackRate.value = hz(note) / hz(take.note); l.type = 'lowpass'; l.frequency.value = strong ? 900 : 600;
+      g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(v, at + 0.035); g.gain.setTargetAtTime(0, at + 0.06, 0.09);
+      o.connect(l).connect(g).connect(s.pulse); o.start(at, Math.random() * 4); o.stop(at + 0.7);
+    }
+  }
+  private beat(s: Stand, t: number, gain: number) { const c = this.mix.ctx, o = c.createBufferSource(), g = c.createGain(); o.buffer = this.band!.skin; o.playbackRate.value = between(0.95, 1.05); g.gain.value = gain * between(0.85, 1); o.connect(g).connect(s.drum); o.start(t); }
 }
