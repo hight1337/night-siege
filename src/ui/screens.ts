@@ -167,7 +167,7 @@ export class Screens {
       if (this.page) bestiary.open(this.page);
     }
     const mark = (t: Tab, name: string) => `<button class="tab${t === tab ? ' on' : ''}" data-a="${t}"${t === tab ? ' aria-current="page"' : ''}>${name}</button>`;
-    this.panel('book', `<nav>${mark('foes', 'Враги')}${mark('merge', 'Слияния')}</nav><button class="shut" data-a="ok" title="Закрыть (Esc)" aria-label="Закрыть"></button>${tab === 'merge' ? mergeSheet(have) : this.foes(have)}`,
+    this.panel('book', `<nav>${mark('foes', 'Враги')}${mark('merge', 'Слияния')}</nav><button class="book-x" data-a="ok" title="Закрыть (Esc)" aria-label="Закрыть"></button>${tab === 'merge' ? mergeSheet(have) : this.foes(have)}`,
       { ok: () => this.close(), foes: turn('foes'), merge: turn('merge') }, back);
     for (const b of this.veil!.querySelectorAll<HTMLElement>('.mug')) b.onclick = () => {
       const e = b.dataset.id as EnemyId;

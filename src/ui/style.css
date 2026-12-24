@@ -391,8 +391,8 @@ input[type='range']::-moz-range-thumb { width: 1.6rem; height: 1.6rem; border: 0
 .tab { padding-bottom: 0.5em; background: url(/ui/tab.webp) center / 100% 100%; font: 700 1.25em/1 var(--display); color: #dfe9ee; text-shadow: 0 1px 2px #0009; transition: translate 0.12s; translate: 0 0.35em; width: 8.6em; height: 3.1em; }
 .tab:hover { translate: 0 0.1em; }
 .tab.on { background-image: url(/ui/tab_on.webp); color: #fff0c8; translate: 0; }
-.shut { position: absolute; z-index: 2; right: -0.9em; top: -1em; width: 3.6em; height: 3.6em; background: url(/ui/close.webp) center / contain; filter: drop-shadow(0 3px 4px #0009); transition: scale 0.12s; }
-.shut:hover { scale: 1.1; }
+.book-x { position: absolute; z-index: 2; right: -0.9em; top: -1em; width: 3.6em; height: 3.6em; background: url(/ui/close.webp) center / contain; filter: drop-shadow(0 3px 4px #0009); transition: scale 0.12s; }
+.book-x:hover { scale: 1.1; }
 .page { position: absolute; top: 11%; bottom: 11%; left: 7.7%; width: 36.8%; display: flex; flex-direction: column; }
 .page:last-child { left: auto; right: 7.7%; }
 /* Both pages keep one grid: headings on a ruled line, the same gap under every line and above every heading. */
