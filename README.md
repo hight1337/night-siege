@@ -57,6 +57,7 @@ Progress is stored in the browser; there is no server.
 - `npm run check` builds the same release with the debugging handle `G` in the console and serves it at http://localhost:5181.
 - `bash tools/curve.sh [runs]` plays every level on autopilot without a browser (or only some of them with `LEVELS=1,2`) and shows how much tougher the enemies could get before a player starts to lose.
 - `node tools/duel.mjs '<level>:<pilot>:<json>' ...` compares balance changes side by side. Run `tools/curve.sh` once first, because it builds the simulator.
+- `node tools/perks.mjs`, `relics.mjs` and `tune.mjs` measure upgrades, relics and enemy toughness in the same simulator.
 - `node tools/foes.mjs [runs] [write]` measures which towers work best against every enemy and writes the advice for the book. Build the tool first with `npx vite build --ssr src/dev-duel.ts --outDir art/out/sim --emptyOutDir false`.
 - `bash art/build.sh <name ...>` rebuilds models and battlefields in Blender, or all of them with `all`. `art/ui.sh`, `art/keep.sh`, `art/perks.sh` and `art/logo.sh` do the same for the interface, the fortress, the upgrade icons and the title. They need Blender 5.3 and ffmpeg; set `BLENDER` to point to a different path.
 

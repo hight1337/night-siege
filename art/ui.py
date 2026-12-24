@@ -269,12 +269,6 @@ elif what == 'star' or what == 'star_off':
     p = lambda r: [(math.sin(i * math.pi / 5) * (r if i % 2 == 0 else r * .46), math.cos(i * math.pi / 5) * (r if i % 2 == 0 else r * .46)) for i in range(10)][::-1]
     V = [(x, y, 0) for x, y in p(.76)] + [(0, 0, .26)]
     obj('star', V, [(i, (i + 1) % 10, 10) for i in range(10)] + [tuple(range(10))[::-1]], gold if what == 'star' else iron, smooth=0)
-elif what == 'bar':
-    size = (640, 60)
-    rim(6.36, .56, [(0, 0), (.02, .1), (.06, .12), (.1, .02)], bronze, .14)
-    for sx in (-1, 1):
-        turn(plate('e', [(-.2, -.2), (.2, -.2), (.2, .2), (-.2, .2)], .12, .1, bronze, bevel=.03), 45); PARTS[-1].location.x = sx * 2.98
-        rivet(sx * 2.98, 0, .2, .07, gold)
 studio(max(size) / 100, size, elev=89.9, az=0, clear=True)
 for o in bpy.data.objects:
     if o.type == 'LIGHT':

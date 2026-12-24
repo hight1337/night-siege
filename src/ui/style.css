@@ -7,7 +7,7 @@
 @import '@fontsource/alegreya-sans/latin-700.css';
 
 :root {
-  --slate: #0f1720; --slate-2: #1a2531; --bronze: #b98a4a; --candle: #ffcf7a; --bone: #e9dfca; --mute: #c0c8cc; --moon: #7fb4b8; --dead: #8fd46a; --blood: #ff7a5c;
+  --bronze: #b98a4a; --candle: #ffcf7a; --bone: #e9dfca; --mute: #c0c8cc; --dead: #8fd46a; --blood: #ff7a5c;
   --display: 'Alegreya Variable', Georgia, serif;
   font: 500 clamp(15px, 0.62vw + 0.62vh + 4.4px, 24px) / 1.35 'Alegreya Sans', system-ui, sans-serif;
   color: var(--bone); background: #05080c;
@@ -225,9 +225,6 @@ kbd { font: 700 0.78rem/1 'Alegreya Sans', sans-serif; }
 @keyframes veil { from { opacity: 0; } }
 .panel { padding: 0.55rem 0.75rem 0.65rem; width: 27rem; max-width: 100%; max-height: 100%; display: flex; flex-direction: column; gap: 0.9rem; text-align: center; }
 .panel .btn { width: 100%; }
-.panel.wide { width: min(67rem, 100%); text-align: left; }
-.panel.wide > header { display: flex; justify-content: space-between; align-items: center; gap: 1.5rem; }
-.panel.wide > header .btn { width: auto; flex: none; }
 .set { display: grid; grid-template-columns: auto 1fr; gap: 0.7rem 1rem; align-items: center; text-align: left; font-size: 1.1rem; }
 input[type='range'] { appearance: none; width: 100%; height: 1.5rem; background: none; cursor: pointer; --v: 50%; }
 input[type='range']::-webkit-slider-runnable-track { height: 0.5rem; border-radius: 0.25rem; background: linear-gradient(90deg, var(--bronze) var(--v), #060a0f var(--v)); box-shadow: 0 0 0 1px #6a5436; }
