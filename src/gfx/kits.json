@@ -1,0 +1,16 @@
+{
+  "arrow": { "body": "t_arrow", "archers": [2.07, 0.42] },
+  "fire": { "body": "t_fire" },
+  "ice": { "body": "t_ice", "float": ["f_ice", 2.15] },
+  "bolt": { "body": "t_bolt", "float": ["f_bolt", 2.85] },
+  "ballista": { "body": "m_ballista", "head": ["h_ballista", 1.85] },
+  "dragon": { "body": "m_dragon", "head": ["h_dragon", 1.65] },
+  "winter": { "body": "m_winter", "float": ["f_winter", 2.3] },
+  "thunder": { "body": "m_thunder", "float": ["f_thunder", 2.9] },
+  "pitch": { "body": "m_pitch", "archers": [2.02, 0.5] },
+  "shard": { "body": "m_shard", "archers": [2.1, 0.5] },
+  "spark": { "body": "m_spark", "archers": [2.02, 0.5] },
+  "steam": { "body": "m_steam" },
+  "comet": { "body": "m_comet", "float": ["f_comet", 2.8] },
+  "aurora": { "body": "m_aurora", "float": ["f_aurora", 2.45] }
+}
