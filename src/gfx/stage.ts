@@ -208,9 +208,18 @@ export class Stage {
   zoom = 1; readonly pan = new THREE.Vector2();
   title = 1; private view = 1;
   private readonly look = new THREE.Vector3();
+  private far() { const half = Math.tan((15 * Math.PI) / 180); return Math.max(24.4 / (half * this.camera.aspect), 13.4 / half * Math.sin(0.93) + 5); }
+  private readonly still = new THREE.PerspectiveCamera(30, 1, 0.1, 400);
+  /** Where a point of the world stands on the screen when the whole field is in sight. */
+  whole(x: number, y: number, z: number) {
+    const c = this.still, d = this.far();
+    c.aspect = this.camera.aspect; c.position.set(0.4, Math.sin(0.93) * d, 0.9 + Math.cos(0.93) * d); c.lookAt(0.4, 0, 0.9); c.updateProjectionMatrix(); c.updateMatrixWorld();
+    this.tmp.set(x, y, z).project(c);
+    return { x: (this.tmp.x * 0.5 + 0.5) * innerWidth, y: (0.5 - this.tmp.y * 0.5) * innerHeight };
+  }
   private place(dt: number) {
-    const cam = this.camera, half = Math.tan((cam.fov * Math.PI) / 360), a = cam.aspect, elev = 0.93;
-    const fit = Math.max(24.4 / (half * a), 13.4 / half * Math.sin(elev) + 5), dist = fit / this.zoom;
+    const cam = this.camera, a = cam.aspect, elev = 0.93;
+    const dist = this.far() / this.zoom;
     const mx = 25 * (1 - 1 / this.zoom), mz = 15 * (1 - 1 / this.zoom);
     this.pan.set(Math.max(-mx, Math.min(mx, this.pan.x)), Math.max(-mz, Math.min(mz, this.pan.y)));
     this.view += (this.title - this.view) * (1 - Math.exp(-dt * 2.2));

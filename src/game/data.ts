@@ -70,7 +70,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
   maw: { name: 'Праматерь утроб', about: 'Рвётся по швам и выпускает скелетов. Огонь ей страшнее всего.', hp: 2600, speed: 0.6, gold: 120, lives: 20, size: 2.4, weak: { fire: 1.25 }, soul: 20, boss: true },
   // ---- the frozen lake
   drowned: { name: 'Утопленник', about: 'Мокрый: огонь берёт его плохо, зато молния бьёт сильнее. В проруби не тонет.', hp: 50, speed: 1.4, gold: 6, lives: 1, size: 1.05, weak: { fire: 0.65, bolt: 1.5 }, wet: true, soul: 1.1 },
-  warden: { name: 'Ледяной страж', about: 'Закован в ледяной панцирь. Огонь плавит его вдвое быстрее, а удар колокола раскалывает сразу.', hp: 125, speed: 1.15, gold: 13, lives: 2, size: 1.25, shell: 0.9, soul: 2.5 },
+  warden: { name: 'Ледяной страж', about: 'Огонь плавит его панцирь вдвое быстрее, а удар колокола раскалывает сразу.', hp: 125, speed: 1.15, gold: 13, lives: 2, size: 1.25, shell: 0.9, soul: 2.5 },
   diver: { name: 'Ныряльщик', about: 'Уходит под лёд, и там его не достать. Встречай на берегу или проломи лёд над ним.', hp: 72, speed: 2.1, gold: 8, lives: 1, size: 1.1, soul: 1.5 },
   singer: { name: 'Плакальщица', about: 'Песней лечит всех, кто рядом. Убивай первой.', hp: 250, speed: 1.1, gold: 24, lives: 2, size: 1.25, wet: true, soul: 5 },
   golem: { name: 'Ледяной великан', about: 'Холод ему нипочём, огонь страшен. Такой тяжёлый, что лёд под ним трещит сам.', hp: 620, speed: 0.8, gold: 32, lives: 4, size: 1.8, weak: { fire: 1.4, cold: 0.5 }, cold: true, soul: 6 },

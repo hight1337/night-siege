@@ -50,3 +50,21 @@ export async function pilot(G: any, until: (s: any) => boolean, limit = 50000) {
   }
   return `этап ${s.level.n} волна ${s.wave} ворота ${s.lives}/${s.full} золото ${Math.floor(s.gold)} башен ${s.towers.length} слияний ${s.merges} время ${Math.round(s.time)} ${s.state} за ${Math.round((performance.now() - t0) / 1000)}с`;
 }
+
+/** Does anything of the battle interface lie on a tower spot, on something else, or outside the window? All levels, at the present size of the window. */
+export async function cover(G: any) {
+  const out: string[] = [], n0 = 15;
+  const cross = (a: number[], b: number[]) => [Math.min(a[2], b[2]) - Math.max(a[0], b[0]), Math.min(a[3], b[3]) - Math.max(a[1], b[1])];
+  for (let n = 1; n <= n0; n++) {
+    G.play(n); await G.run(0.1);
+    const V = G.stage, rem = parseFloat(getComputedStyle(document.documentElement).fontSize), L: [string, number[]][] = [];
+    for (const s of ['.purse', '.tools', '.powers', '.spawn > button', '.spawn .price']) for (const e of document.querySelectorAll(s)) { const r = e.getBoundingClientRect(); if (r.width > 1) L.push([s, [r.left, r.top, r.right, r.bottom]]); }
+    for (const s of ['.meet', '.hint']) { const e = document.querySelector<HTMLElement>(s)!, l = parseFloat(e.style.left), t = parseFloat(e.style.top); L.push([s, [l, t, l + (parseFloat(e.style.width) || 18 * rem), t + (parseFloat(e.style.height) || 6.4 * rem)]]); }
+    for (const [s, b] of L) {
+      if (b[0] < -1 || b[1] < -1 || b[2] > innerWidth + 1 || b[3] > innerHeight + 1) out.push(`${n}${s} off ${b.map(Math.round)}`);
+      G.sim.field.spots.forEach(([x, z]: number[], i: number) => { const c = V.whole(x, 0.1, z), q = V.whole(x + 1.55, 0.1, z).x - c.x, [w, h] = cross(b, [c.x - q, c.y - q * 0.7, c.x + q, c.y + q * 0.7]); if (w > 3 && h > 3) out.push(`${n}${s}×spot${i} ${Math.round(w)}x${Math.round(h)}`); });
+    }
+    L.forEach(([s, a], i) => L.slice(i + 1).forEach(([t, b]) => { const [w, h] = cross(a, b); if (w > 3 && h > 3 && !(s.startsWith('.spawn') && t.startsWith('.spawn'))) out.push(`${n}${s}×${t} ${Math.round(w)}x${Math.round(h)}`); }));
+  }
+  return `${innerWidth}x${innerHeight}: ${out.join('; ') || 'clean'}`;
+}

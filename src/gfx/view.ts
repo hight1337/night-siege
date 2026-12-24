@@ -3,6 +3,7 @@ import { ENEMIES, type EnemyId, type SpellId, type TowerId, TOWERS } from '../ga
 import { type Field, FIELDS } from '../game/path';
 import type { Enemy, Ev, Sim, Tower, Wall } from '../game/sim';
 import { P, Particles, Ribbons } from './fx';
+import { Route } from './route';
 import { ThinIce } from './ice';
 import KITS from './kits.json';
 import { GAITS } from './motion';
@@ -41,7 +42,7 @@ export interface Pointer { /** Spot under the cursor. */ hover: number; /** Spot
 /** Turns the state of the battle into a picture. Reads the simulation, never changes it. */
 export class View {
   readonly fx: Particles; readonly rib: Ribbons;
-  private readonly root = new THREE.Group();
+  private readonly root = new THREE.Group(); private readonly route: Route;
   private readonly crowds = {} as Record<EnemyId | 'archer', Crowd>;
   private readonly seen = new WeakMap<Enemy, Seen>();
   private head(id: EnemyId) { return this.crowds[id].head * scaleOf(id); }
@@ -106,7 +107,7 @@ export class View {
     rm.colorNode = rc.rgb.mul(ringA.add(ringB).add(plus).add(T.smoothstep(1, 0.2, r).mul(0.12)));
     const runes = new THREE.Mesh(rg, rm);
     runes.frustumCulled = false; runes.renderOrder = 2;
-    this.root.add(runes);
+    this.route = new Route(stage.time); this.root.add(runes, this.route.group);
   }
 
   /** Raises the crowds whose models have arrived; the lake brings its own later. */
@@ -143,7 +144,7 @@ export class View {
     if (old) { old.ground.geometry.dispose(); const o = old.ground.source; for (const t of [o.map, o.normalMap, o.roughnessMap, o.emissiveMap]) t?.dispose(); }
     this.land = land;
     if (land.more && !M.shell) { Object.assign(M, land.more); this.people(); }
-    S.mood(MOODS[land.id - 1]); this.ice.lay(f);
+    S.mood(MOODS[land.id - 1]); this.ice.lay(f); this.route.lay(f);
     const north = !!land.scenery.hole; this.aura = north ? 0x62e4ff : 0x6cff6a; this.dirt = north ? 0xa8bccf : 0x6a5c4a;
     const add = (m: THREE.Object3D) => { this.place.add(m); return m as THREE.Mesh; }, p = T.positionWorld;
     const g = surface(S, land.ground, {
@@ -248,7 +249,7 @@ export class View {
   reset() {
     for (const id of [...this.towers.keys()]) this.remove(id);
     this.corpses = []; this.souls = []; this.frost = 0; this.wave.t = 9;
-    Object.assign(this.at, { hover: -1, open: -1, range: null, ghost: null, mates: [], spell: null });
+    Object.assign(this.at, { hover: -1, open: -1, range: null, ghost: null, mates: [], spell: null }); this.route.stop();
     for (const w of this.walls.values()) this.root.remove(w.m); this.walls.clear(); this.stones = [];
   }
 
@@ -256,6 +257,7 @@ export class View {
   event(ev: Ev, sim: Sim) {
     const { fx, rib, stage: S } = this;
     switch (ev.k) {
+      case 'wave': this.route.show([...new Set(sim.level.waves[ev.n - 1].map(p => p.road))]); break;
       case 'spawn': {
         const e = ev.e;
         fx.smoke(e.x, 0.4, e.z, 3, 0.7, this.dirt === 0x6a5c4a ? 0x24402a : 0x4a6878, 1); for (let i = 0; i < 4; i++) fx.add(P.Soul, e.x + Math.random() - 0.5, 0.2, e.z + Math.random() - 0.5, 0, 1 + Math.random(), 0, this.aura, 1.2, 0.18, 0.4, 0.9, 1);
@@ -677,6 +679,7 @@ export class View {
     this.rangeA += ((r ? 1 : 0) - this.rangeA) * (1 - Math.exp(-dt * 14));
     if (r) { const u = this.uRange.value; u.x = r.x; u.y = r.z; u.z += (r.r - u.z) * (1 - Math.exp(-dt * 18)); this.uNext.value = r.next ?? -9; this.uRangeCol.value.setHex(r.color); } else if (this.rangeA < 0.02) this.uRange.value.z = 0;
     this.uRange.value.w = this.rangeA;
+    this.route.update(dt, this.fx);
     this.field.spots.forEach((_, i) => {
       const tw = sim?.at(i), mate = A.mates.includes(i), on = A.hover === i || A.open === i;
       let gain = 0, plus = 0;

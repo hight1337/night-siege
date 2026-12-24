@@ -10,13 +10,13 @@ from bpy_extras.object_utils import world_to_camera_view
 
 reset()
 NODES = [(-17, -14), (-7.5, -16.5), (1.5, -12), (10.5, -15), (17, -7), (8.5, -.5), (-3, 1.5), (-13, 8.5)]
-WAY = [(-30, -21), (-23, -17.5)] + NODES + [(-20, 13), (-26, 22)]
+WAY = [(-58, -23.5), (-44, -20), (-30, -21), (-23, -17.5)] + NODES + [(-20, 13), (-26, 22)]
 road = []
 for i in range(len(WAY) - 1):
     a, b, c, d = (WAY[max(0, min(len(WAY) - 1, i + k))] for k in (-1, 0, 1, 2))
     for k in range(30):
         t = k / 30
-        road.append([.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t ** 3) + (.5 * math.sin(i * 2.1 + t * 6.3) * math.sin(t * 3.14) if j else 0) for j in (0, 1)])
+        road.append([.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t ** 3) + (.5 * math.sin((i - 2) * 2.1 + t * 6.3) * math.sin(t * 3.14) if j else 0) for j in (0, 1)])
 kd = KDTree(len(road))
 for i, p in enumerate(road): kd.insert((*p, 0), i)
 kd.balance()
@@ -37,7 +37,7 @@ def height(x, y):
 
 
 q = .2
-X0, X1, Y0, Y1 = -42, 42, -36, 44
+X0, X1, Y0, Y1 = -54, 54, -36, 44
 nx, ny = int((X1 - X0) / q) + 1, int((Y1 - Y0) / q) + 1
 V = [(X0 + i * q, Y0 + j * q, height(X0 + i * q, Y0 + j * q)) for j in range(ny) for i in range(nx)]
 F = [(j * nx + i, j * nx + i + 1, (j + 1) * nx + i + 1, (j + 1) * nx + i) for j in range(ny - 1) for i in range(nx - 1)]
@@ -113,6 +113,15 @@ while k < 330:
 for _ in range(70):
     x, y = rnd.uniform(-32, 32), rnd.uniform(-28, 24)
     if near(x, y) > 1.6 and clear(x, y) > 3.2: place(rnd.choice(('rock_a', 'rock_b')), x, y, rnd.uniform(.5, 1.1))
+rnd = random.Random(21)  # the wings are seen on wide screens only
+k = 0
+while k < 190:
+    x, y = rnd.uniform(27, 42) * rnd.choice((-1, 1)), rnd.uniform(-30, 26)
+    if near(x, y) < 1.7 or height(x, y) > 4.4 or N.noise(Vector((x * .16, y * .16, 9))) < rnd.uniform(-.35, .3): continue
+    place(rnd.choice(('tree_a', 'tree_b')), x, y, rnd.uniform(.4, .66)); k += 1
+for _ in range(44):
+    x, y = rnd.uniform(29, 42) * rnd.choice((-1, 1)), rnd.uniform(-28, 24)
+    if near(x, y) > 1.6: place(rnd.choice(('rock_a', 'rock_b')), x, y, rnd.uniform(.5, 1.1))
 run = 0
 for a, b in zip(road, road[1:]):
     run += math.hypot(b[0] - a[0], b[1] - a[1])
@@ -124,8 +133,8 @@ for i, (x, y) in enumerate(NODES):
     light(x + .4, y + 1.2, 1.6, 90 if i < 7 else 260, WARM if i < 7 else GREEN)
 PARTS.clear()
 
-W, Hh = 2400, 1900
-studio(47, (W, Hh), elev=52, az=0, look=(0, -2.6, 0))
+W, Hh = 3600, 1900  # the middle 2400 hold every level
+studio(70.5, (W, Hh), elev=52, az=0, look=(0, -2.6, 0))
 for o in bpy.data.objects:
     if o.type == 'LIGHT' and o.data.type == 'SUN': o.data.energy *= {'key': .62, 'warm': .1, 'rim': .35}[o.name.split('.')[0]]
 bpy.data.worlds['w'].node_tree.nodes['Background'].inputs[1].default_value = .5

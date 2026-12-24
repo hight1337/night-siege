@@ -2,17 +2,19 @@ import './ui/style.css';
 import { Mixer } from './audio/mixer';
 import { Music } from './audio/music';
 import { Sfx } from './audio/sfx';
+import { bestiary } from './bestiary';
 import { Campaign } from './campaign';
-import { ENEMIES, isBase, type SpellId, SPELLS, starsFor, TOWERS } from './game/data';
+import { ENEMIES, type EnemyId, isBase, type SpellId, SPELLS, starsFor, TOWERS } from './game/data';
 import { LEVELS, placeOf } from './game/levels';
 import { FIELDS } from './game/path';
+import { Lessons, type Tip } from './lessons';
 import { type Ev, Sim, type Tower } from './game/sim';
 import { type Land, loadLand, loadModels } from './gfx/models';
 import { Stage } from './gfx/stage';
 import { View } from './gfx/view';
 import { save } from './save';
-import { $, Hud, icon } from './ui/hud';
-import { type Outcome, Screens } from './ui/screens';
+import { $, Hud } from './ui/hud';
+import { type Outcome, Screens, type Tab } from './ui/screens';
 
 const canvas = $<HTMLCanvasElement>('#view'), ui = $('#ui');
 ui.insertAdjacentHTML('beforeend', '<div class="load"><img src="./ui/logo.webp" alt="Ночная осада"><div class="track"><i></i></div></div>');
@@ -69,15 +71,15 @@ async function start() {
     merge: (a, b) => merge(a, b),
     startMerge: t => { hud.closeMenu(); join = { t, drag: false }; sfx.ui('click'); },
     close: () => hud.closeMenu(),
-    call: () => sim?.callWave(),
+    skip: () => lessons.skip(),
     ring: () => ring(), spell: id => ready(id),
     speed: () => { speed = speed % 3 + 1; sfx.ui('click'); },
-    pause: () => pause(), book: () => book(),
+    pause: () => pause(), book: () => book(), foe: id => { if (bestiary.has(id)) { sfx.ui('click'); book('foes', id); } else sfx.ui('deny'); },
     sound: n => sfx.ui(n),
   });
   const camp = new Campaign();
   const screens = new Screens(ui, {
-    fight, map: toMap, resume: () => setPaused(false), again: () => fight(sim!.level.n), title: toTitle, soon: n => void soon(LEVELS[n - 1].field).catch(() => {}),
+    fight, map: toMap, resume: () => setPaused(false), again: () => fight(sim!.level.n), lesson: () => void travel(LEVELS[0].field, () => { lessons.again(); play(1); }), title: toTitle, soon: n => void soon(LEVELS[n - 1].field).catch(() => {}),
     sound: n => sfx.ui(n),
     volume: (k, v) => mix.setVolume(k, v), shake: v => { shake = stage.shakeScale = v; save.set('siege.shake', String(v)); },
   }, camp, () => ({ ...mix.volume, shake }));
@@ -116,7 +118,7 @@ async function start() {
     clear(); screens.close(false); screens.hide(); hud.forget(); speed = 1;
     sim = new Sim(LEVELS[n - 1], camp.powers); sim.rest = 1e6; // the first wave waits for the player
     if (G) G.sim = sim;
-    stage.cutTo(0); hud.show(true); music.setMode('battle');
+    stage.cutTo(0); hud.show(true); music.setMode('battle'); bare = ''; order = rank(sim);
   }
   function toMap() {
     const from = sim?.level.n, won = outcome ? from! : 0, first = !!outcome && outcome.more === outcome.stars;
@@ -125,7 +127,7 @@ async function start() {
   function toTitle() { void travel(LEVELS[HOME - 1].field, () => { clear(); stage.cutTo(1); screens.showTitle(); music.setMode('menu'); }); }
   function setPaused(on: boolean) { paused = on; stage.dim = on ? 0.6 : 0; mix.muffle(on); }
   function pause() { if (!sim || sim.state !== 'play') return; cancel(); setPaused(true); screens.pause(); }
-  function book() { if (!sim || sim.state !== 'play') return; cancel(); setPaused(true); screens.book(() => setPaused(false), sim.level.towers); }
+  function book(tab: Tab = 'merge', foe?: EnemyId) { if (!sim || sim.state !== 'play') return; cancel(); setPaused(true); screens.book(() => setPaused(false), sim.level.towers, tab, foe); }
   function cancel() { join = mate = null; hud.aim = null; hud.closeMenu(); hud.mateCard(null, 1, 0, 0); }
   function ring() { if (!sim?.ring()) { if (sim && sim.bell <= 0) sfx.ui('deny'); } }
   /** Takes a spell in hand; the next click on the field throws it. */
@@ -153,34 +155,51 @@ async function start() {
       const sub = boss === 'king' ? 'Её ведёт сам король курганов' : boss === 'jotun' ? 'С ней идёт Ледолом, хозяин льдов' : boss === 'morena' ? 'Её ведёт сама Морена' : boss ? 'С ней идёт праматерь утроб' : two(ev.n - 1) && !W.slice(0, ev.n - 1).some((_, i) => two(i)) ? (both ? 'Мёртвые идут сразу с двух сторон' : 'Мёртвые идут по второй дороге') : '';
       hud.news(last ? 'Последняя волна' : `Волна ${ev.n}`, sub, last ? 'bad' : '');
     } else if (ev.k === 'cleared') hud.news('Волна отбита', `За неё ${ev.gold} золота`, 'small');
-    else if (ev.k === 'break') { broke = true; learn('ice'); }
+    else if (ev.k === 'break') lessons.learn('ice');
     else if (ev.k === 'win') { const stars = starsFor(s.lives, s.full); outcome = { stars, ...camp.win(s.level.n, stars) }; }
     // A menu must not outlive its tower.
     if ((ev.k === 'win' || ev.k === 'lose') || (ev.k === 'merge' && hud.menuTower)) cancel();
   }
 
-  let broke = false;
   // One line of help at a time, each only until the player has done it once.
-  const known = new Set<string>(save.json('siege.known') ?? []);
-  const learn = (k: string) => { if (!known.has(k)) { known.add(k); save.set('siege.known', JSON.stringify([...known])); } };
-  function hint(s: Sim): string | null {
-    if (s.towers.length >= 2 && s.wave) learn('build');
-    if (s.merges) learn('merge');
-    if (s.rings) learn('bell');
-    if (s.magic.some(m => m.id === 'rain' && m.n < m.max)) learn('rain');
-    if (s.magic.some(m => m.id === 'wall' && m.n < m.max)) learn('wall');
-    if (s.state !== 'play') return null;
-    if (hud.aim) return `${hud.aim === 'rain' ? 'Нажми туда, где врагов больше всего' : 'Нажми на дорогу, где поставить стену'}. Правая кнопка мыши отменит.`;
-    if (join) return join.drag ? null : 'Выбери башню, с которой слить. Правая кнопка мыши отменит.';
-    if (!known.has('build') && !s.wave) return s.towers.length ? 'Поставь ещё одну башню, пока есть золото, и начинай бой.' : 'Нажми на светящийся круг у дороги и поставь башню.';
-    if (s.towers.some(t => t.chained > 0) && s.soul >= s.need) return 'Король сковал башни. <b>Удар колокола</b> порвёт цепи.';
-    if (s.soul >= s.need && s.bell <= 0 && s.enemies.some(e => e.id === 'morena') && s.enemies.filter(e => e.shell > 0).length > 5) return 'Морена одела мёртвых в лёд. <b>Удар колокола</b> разобьёт все панцири сразу.';
-    if (!known.has('ice') && !broke && s.ice.length && s.wave && s.enemies.some(e => s.ice.some(c => Math.hypot(e.x - c.x, e.z - c.z) < c.r))) return 'Под мёртвыми <b>тонкий лёд</b>. Он трескается от ударов башен, а сильнее всего от огня. Когда лёд проломится, они утонут.';
-    if (!known.has('bell') && s.level.bell && s.bell <= 0 && s.soul >= s.need) return 'Колокол полон. Нажми <b>Пробел</b>, когда врагов соберётся много: башни ненадолго озвереют.';
-    if (!known.has('rain') && s.spell('rain')?.n && s.enemies.length > 7) return 'У тебя есть <b>огненный дождь</b>. Нажми <b>E</b> и укажи на толпу.';
-    if (!known.has('wall') && s.spell('wall')?.n && s.enemies.some(e => !ENEMIES[e.id].free && !e.under && e.d > s.field.roads[e.road].length * 0.6)) return 'Враги близко к воротам. Нажми <b>R</b> и перегороди дорогу <b>заслоном</b>.';
-    if (!known.has('merge') && s.wave && s.gold >= s.mergeCost && s.towers.filter(t => isBase(t.id)).length > 1) return `Две башни можно слить в новую ${s.mergeCost ? `за ${s.mergeCost} золота` : 'бесплатно'}. <b>Перетащи одну на другую.</b>`;
-    return null;
+  const lessons = new Lessons();
+  let bare = ''; let order: number[] = [];
+  /** Spots of this field, the one that sees most of the road first. */
+  function rank(s: Sim) {
+    const at = { x: 0, z: 0, yaw: 0 };
+    return s.field.spots.map(([x, z], i) => { let c = 0; for (const r of s.field.roads) for (let d = 0; d < r.length; d += 0.5) { r.at(d, 0, at); if (Math.hypot(at.x - x, at.z - z) < 5.8) c++; } return { i, c }; }).sort((a, b) => b.c - a.c).map(x => x.i);
+  }
+  function hint(s: Sim) {
+    const was = lessons.on;
+    lessons.watch(s);
+    if (was && !lessons.on && s.level.n === 1 && s.state === 'play') hud.news('Обучение пройдено', 'Дальше справишься сам', 'small');
+    if (s.state !== 'play') { hud.hint(null); hud.finger(null); return; }
+    if (hud.aim) { hud.hint(`${hud.aim === 'rain' ? 'Нажми туда, где врагов больше всего' : 'Нажми на дорогу, где поставить стену'}. Правая кнопка мыши отменит.`); hud.finger(null); return; }
+    if (join) { hud.hint(join.drag ? null : 'Выбери башню, с которой слить. Правая кнопка мыши отменит.'); hud.finger(null); return; }
+    const t = lessons.tip(s, hud.menuSpot, order.filter(i => !s.at(i)));
+    if (lessons.holds(s) && s.resting && s.rest < 8) s.rest = 8;
+    hud.hint(t && t.html, t?.step);
+    const to = (a: Tip['at']) => !a ? null : 'spot' in a ? view.onScreen(a.spot, s.at(a.spot) ? 2.4 : 0.5) : 'dish' in a ? hud.dishAt(a.dish) : 'gate' in a ? hud.gateAt() : 'bell' in a ? hud.bellAt() : hud.spellAt(a.spell);
+    // An open menu would lie under the pointer of a merge.
+    if (t?.to && hud.menuSpot >= 0) hud.finger(null); else hud.finger(to(t?.at), t?.to ? to(t.to) : null);
+  }
+  /** Finds room for the bell, the spells and the texts once per battle and window. */
+  function settle(s: Sim) {
+    const key = `${s.level.n}/${innerWidth}/${innerHeight}/${s.magic.length}`;
+    if (key === bare) return;
+    bare = key;
+    const spots = s.field.spots.map(([x, z]) => { const c = stage.whole(x, 0.1, z), k = stage.whole(x + 1.55, 0.1, z).x - c.x, base = [c.x - k, c.y - k * 0.8, c.x + k, c.y + k * 0.8]; return { base, full: [base[0], Math.min(stage.whole(x, 2.4, z).y, base[1]), base[2], base[3]] }; });
+    const mouths = s.field.roads.map((_, i) => mouth(s, i, true));
+    shift = hud.settle(s, spots, mouths).map((p, i) => ({ x: p.x - mouths[i].x, y: p.y - mouths[i].y }));
+  }
+  let shift: { x: number; y: number }[] = [];
+  const way = { x: 0, z: 0, yaw: 0 };
+  /** The point of the screen where a road begins; `whole` is the view of the whole field. */
+  function mouth(s: Sim, road: number, whole = false) { s.field.roads[road].at(3, 0, way); return whole ? stage.whole(way.x, 0.6, way.z) : stage.project(way.x, 0.6, way.z); }
+  /** Where the mark of a road stands: at its mouth, moved off the spots and never beyond the window. */
+  function markAt(s: Sim, road: number) {
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), p = mouth(s, road), d = shift[road] ?? { x: 0, y: 0 };
+    return { x: Math.max(3.6 * rem, Math.min(innerWidth - 3.6 * rem, p.x + d.x)), y: Math.max(2.1 * rem, Math.min(innerHeight - 3.1 * rem, p.y + d.y)) };
   }
 
   // ---------------------------------------------------------------- mouse
@@ -297,12 +316,10 @@ async function start() {
     } else if (over) A.range = { x: over.x, z: over.z, r: s.stats(over).range, color: TOWERS[over.id].color };
     // Where the next wave will come from: a click there calls it early.
     if (!join) {
-      const roads = s.resting && !busy() ? [...new Set(s.next.map(p => p.road))] : [], at = { x: 0, z: 0, yaw: 0 };
+      const roads = s.resting && !busy() ? [...new Set(s.next.map(p => p.road))] : [];
       hud.marks(roads.map(r => {
-        const top = s.next.filter(p => p.road === r).sort((a, b) => ENEMIES[b.id].hp - ENEMIES[a.id].hp)[0];
-        s.field.roads[r].at(3.4, 0, at);
-        const p = stage.project(at.x, 1.2, at.z);
-        return { key: `w${s.wave}r${r}`, x: Math.max(44, Math.min(innerWidth - 44, p.x)), y: Math.max(116, Math.min(innerHeight - 60, p.y)), cls: 'spawn', html: `<div title="Начать волну сейчас"><img src="${icon(top.id)}" alt="Начать волну"></div>`, click: () => s.callWave() };
+        const top = s.next.filter(p => p.road === r).sort((a, b) => ENEMIES[b.id].hp - ENEMIES[a.id].hp)[0], p = markAt(s, r);
+        return hud.gate(s, r, p.x, p.y, top.id, () => { sfx.ui('click'); s.callWave(); });
       }));
     }
   }
@@ -314,8 +331,9 @@ async function start() {
       for (const e of s.events) { view.event(e, s); sfx.event(e, s); tell(e, s); }
       s.events.length = 0;
       stage.gold = s.bell > 0 ? 1 : 0;
-      if (!paused) { hud.update(s, speed, dt); hud.hint(hint(s)); }
+      if (!paused) { hud.update(s, speed, dt); settle(s); }
       point(s);
+      if (!paused) hint(s); else hud.finger(null);
       if (s.state !== 'play' && !shown && (over += dt) > 2.6) { shown = true; stage.dim = s.state === 'won' ? 0.35 : 0.6; screens.result(s, outcome); }
       const king = s.enemies.some(e => ENEMIES[e.id].boss), front = s.enemies.reduce((m, e) => Math.max(m, e.d / s.field.roads[e.road].length), 0);
       music.setIntensity(s.state !== 'play' ? 0 : king ? 1 : Math.min(0.9, s.enemies.length / 34 * 0.6 + front * 0.35));
@@ -329,7 +347,7 @@ async function start() {
     void import('./dev-sound').then(m => { G.snd = m; });
     G.run = async (t: number) => { for (let i = 0; i < t * 60; i++) tick(1 / 60); await stage.render(); };
     G.look = (x: number, y: number, z: number, d = 5, yaw = 0.5, up = 0.45) => { G.cam = () => { const c = stage.camera; c.position.set(x + Math.sin(yaw) * Math.cos(up) * d, y + Math.sin(up) * d, z + Math.cos(yaw) * Math.cos(up) * d); c.lookAt(x, y, z); c.updateMatrixWorld(); }; };
-    void import('./dev-sheet').then(m => { G.sheet = (...a: [any, any]) => m.sheet(G, ...a); G.row = (...a: [any]) => m.row(G, ...a); G.pilot = (...a: [any]) => m.pilot(G, ...a); });
+    void import('./dev-sheet').then(m => { G.sheet = (...a: [any, any]) => m.sheet(G, ...a); G.row = (...a: [any]) => m.row(G, ...a); G.pilot = (...a: [any]) => m.pilot(G, ...a); G.cover = () => m.cover(G); });
   }
 
   stage.cutTo(1); stage.fade(1); screens.showTitle(); music.start(); music.setMode('menu');

@@ -211,6 +211,51 @@ elif what == 'coin':
     size = (160, 160)
     disc([(-.1, .74), (.08, .74), (.12, .7), (.12, .6), (.05, .56), (.05, .01)], gold)
     plate('cross', [(-.1, -.4), (.1, -.4), (.1, -.1), (.4, -.1), (.4, .1), (.1, .1), (.1, .4), (-.1, .4), (-.1, .1), (-.4, .1), (-.4, -.1), (-.1, -.1)], .1, .12, gold, bevel=.03)
+elif what == 'book':
+    # the open book of enemies: tooled leather, brass corners, two stacks of sheets
+    size = (1440, 820); r = random.Random(5)
+    lea = material('lea', '#4a1c12', '#33110b', rough=.55, bump=.3, bump_scale=34, grime=.5, wear=.3, wear_col='#8a4a2c')
+    edge = material('edge', '#cdb282', '#a98a58', rough=.95, bump=.5, bump_scale=60, grime=.5)
+    for sx in (-1, 1):
+        n = len(PARTS)
+        box('c', (sx * 3.58, 0, -.3), (7.04, 8.04, .3), lea, bevel=.1)
+        for k in range(7): box('e', (sx * (3.42 - k * .018), -.012 * k + .02, -.12 + k * .035), (6.76 - k * .036, 7.5 - k * .02, .03), edge, bevel=.008)
+        for sy in (-1, 1):
+            P = [(7.1, 4.02), (5.75, 4.02), (5.9, 3.8), (6.45, 3.66), (6.72, 3.4), (6.86, 2.85), (7.1, 2.7)]
+            Q = [(sx * a, sy * b) for a, b in P]
+            if sx * sy > 0: Q = Q[::-1]
+            Q = Q[::-1] if sum(Q[i][0] * Q[(i + 1) % 7][1] - Q[(i + 1) % 7][0] * Q[i][1] for i in range(7)) < 0 else Q
+            plate('k', Q, -.02, .16, bronze, bevel=.05, seg=3)
+            rivet(sx * 6.86, sy * 3.78, .06, .1, gold); rivet(sx * 6.0, sy * 3.9, .05, .055, gold); rivet(sx * 6.98, sy * 2.95, .05, .055, gold)
+    box('sp', (0, 0, -.34), (.6, 8.04, .3), lea, bevel=.08)
+    page = paper('page', 6.7, 7.3, '#c9ae7a', '#b39158', '#6d4820')
+    for sx in (-1, 1):
+        # a sheet falls towards the spine
+        V, F, N = [], [], 24
+        for i in range(N + 1):
+            t = i / N; x = .03 + t * 6.62; z = .16 + .16 * math.sin(min(1, t * 3.2) * math.pi / 2) - .05 * (1 - min(1, t * 9)) ** 2
+            V += [(sx * (x - 3.34), -3.68, z), (sx * (x - 3.34), 3.68, z)]
+        for i in range(N): F.append((2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1)[::sx])
+        obj('pg', V, F, page, smooth=60).location.x = sx * 3.34
+        rim(5.9, 6.76, [(0, .325), (.018, .335), (.036, .325)], material('ink', '#a8773a', '#94642c', rough=.9, bump=0), .3); PARTS[-1].location.x = sx * 3.46
+elif what in ('tab', 'tab_on'):
+    # a cloth marker hanging out of the book
+    size = (300, 110); cl = material('cl', *(('#a8301c', '#8a2012') if what == 'tab_on' else ('#2f5a78', '#23465f')), rough=.85, bump=.25, bump_scale=40, grime=.45)
+    plate('m', [(-1.42, -.6), (1.42, -.6), (1.42, .36), (1.3, .48), (-1.3, .48), (-1.42, .36)], 0, .1, cl, bevel=.03)
+    for x in (-1.3, 1.3): plate('g', [(x - .025, -.6), (x + .025, -.6), (x + .025, .36), (x - .025, .36)], .06, .04, gold, bevel=.01)
+    plate('g', [(-1.3, .33), (1.3, .33), (1.3, .38), (-1.3, .38)], .06, .04, gold, bevel=.01)
+elif what == 'close':
+    size = (160, 160)
+    disc([(-.1, .76), (.1, .75), (.17, .7), (.17, .62), (.08, .57), (.06, .01)], gold)
+    disc([(.02, .6), (.1, .54), (.12, .01)], enamel('ruby', '#b8301c', '#e0552a', '#5a0e06'))
+    for d in (45, -45): turn(plate('x', [(-.4, -.07), (.4, -.07), (.4, .07), (-.4, .07)], .2 if d > 0 else .21, .1, gold, bevel=.03), d)
+elif what == 'finger':
+    size = (200, 240)
+    A = [(0, -1.05), (.8, -.12), (.34, -.12), (.34, 1.02), (-.34, 1.02), (-.34, -.12), (-.8, -.12)]
+    B = [(0, -.82), (.5, -.25), (.21, -.25), (.21, .89), (-.21, .89), (-.21, -.25), (-.5, -.25)]
+    plate('a', A, 0, .2, gold, bevel=.06)
+    plate('b', B, .12, .1, enamel('ruby', '#e2451c', '#ff8a3a', '#7a1206'), bevel=.04)
+    rivet(0, .62, .2, .09, gold)
 elif what == 'gate':
     size = (160, 160)
     st, blue = mats('stone', 'blue')

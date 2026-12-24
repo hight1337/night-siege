@@ -44,6 +44,8 @@ export class Sim {
   state: 'play' | 'won' | 'lost' = 'play';
   enemies: Enemy[] = []; towers: Tower[] = []; shots: Shot[] = []; pools: Pool[] = []; walls: Wall[] = []; spirits: Spirit[] = []; magic: Magic[] = []; ice: Ice[] = []; events: Ev[] = [];
   kills = 0; merges = 0; rings = 0; leaked = 0; casts = 0;
+  /** What each kind of enemy has taken from the gate. */
+  readonly toll: Partial<Record<EnemyId, number>> = {};
   private uid = 1; private queue: { at: number; id: EnemyId; road: number }[] = []; private clock = 0;
   private later: { at: number; fn: () => void }[] = [];
   private readonly rnd: () => number;
@@ -296,7 +298,7 @@ export class Sim {
           continue;
         }
         e.dead = true; this.leaked++;
-        this.lives = Math.max(0, this.lives - def.lives);
+        this.lives = Math.max(0, this.lives - def.lives); this.toll[e.id] = (this.toll[e.id] ?? 0) + def.lives;
         this.events.push({ k: 'leak', e });
         if (this.perks.has('scale') && this.time >= this.scaleAt) { this.scaleAt = this.time + SCALE.every; this.events.push({ k: 'scale', x: e.x, z: e.z }); for (const o of this.near(e.x, e.z, SCALE.r)) { this.stop(o, SCALE.hold); this.chill(o, 0.6, SCALE.hold); } }
         if (!this.lives) { this.state = 'lost'; this.events.push({ k: 'lose' }); return; }

@@ -141,7 +141,7 @@ def draw(w):
     good, red = material('good', '#2fb845', '#1f9c38', rough=.6, bump=0, grime=0), material('red', '#e0342c', '#c02822', rough=.6, bump=0, grime=0)
     frost, spirit = material('frost', '#9fe2ff', '#6cc4f0', rough=.25, bump=0, grime=0), material('spirit', '#e6fbff', '#b8ecff', rough=.6, bump=0, grime=0)
     mortar = material('mortar', '#5a5e68', '#484c56', rough=.9)
-    medal(w[:-1] if w[:-1] in FIELD else 'magic' if w in ('rain', 'wall') else 'relic')
+    if not w.startswith('g_'): medal(w[3:] if w.startswith('el_') else w[:-1] if w[:-1] in FIELD else 'magic' if w in ('rain', 'wall') else 'relic')
 
     def skull(x, y, s=1., z=.1, m=bone, deg=0.):
         a = math.radians(deg); at = lambda u, v: (x + (u * math.cos(a) - v * math.sin(a)) * s, y + (u * math.sin(a) + v * math.cos(a)) * s)
@@ -191,7 +191,28 @@ def draw(w):
 
     def spark(x, y, s=1., m=lamp): cut([(math.cos(k * .3927) * (.4 if k % 2 == 0 else .19), math.sin(k * .3927) * (.4 if k % 2 == 0 else .19)) for k in range(16)], .34, .06, m, x, y, s, bevel=.01)
 
-    if w == 'arrow1':
+    if w == 'el_arrow':
+        for x, d in ((-.26, 14), (.26, -14)): arrow(x, 0, d, 1.02, steel, wood, crim)
+        arrow(0, .04, 0, 1.14, steel, wood, crim)
+    elif w == 'el_fire': flame(0, .02, 1.12, fire, lamp, .06)
+    elif w == 'el_ice': flake(0, 0, 1.12, frost, .1)
+    elif w == 'el_bolt': cut(BOLT, .1, .2, gb, 0, 0, 1.14, bevel=.03)
+    elif w == 'g_heart':
+        H = round_([(0, -.72), (.42, -.36), (.7, .06), (.66, .44), (.36, .62), (.08, .5), (0, .36), (-.08, .5), (-.36, .62), (-.66, .44), (-.7, .06), (-.42, -.36)], 6)
+        cut(H, 0, .16, bronze, s=1.12, bevel=.05); cut(H, .1, .2, red, s=.96, bevel=.1); cut(round_([(-.46, .3), (-.3, .46), (-.2, .4), (-.36, .14)], 5), .24, .04, face, bevel=.01)
+    elif w == 'g_boot':
+        B = [(-.34, .74), (.2, .74), (.2, .1), (.34, -.12), (.72, -.24), (.8, -.42), (.8, -.6), (-.36, -.6), (-.4, -.2)]
+        lea, sole = material('lea', '#a5662f', '#7c4720', rough=.6, bump=.2, bump_scale=30), material('sole', '#3a2415', '#2a190e', rough=.8)
+        cut(B, .06, .22, lea, x=.02, bevel=.07); cut([(-.4, -.56), (.86, -.56), (.86, -.72), (.0, -.72), (-.02, -.66), (-.1, -.66), (-.1, -.8), (-.4, -.8)], .06, .26, sole, bevel=.03)
+        cut([(-.4, .6), (.26, .6), (.26, .84), (-.4, .84)], .1, .28, bone, bevel=.06)
+        for k in range(3): cut(round_([(-.3 , .42 - k * .24), (-.62, .56 - k * .24), (-.96, .5 - k * .2), (-.62, .34 - k * .22)], 5), .16 + k * .03, .1, frost, bevel=.03)
+        for y in (.3, .06): bar(-.08, y, .2, y - .06, .07, .2, .08, gold)
+    elif w == 'g_up': cut(UP, .0, .14, dark, s=3.4, bevel=.03); cut(UP, .1, .14, good, y=.02, s=2.75, bevel=.06)
+    elif w == 'g_down': cut(UP, .0, .14, dark, s=3.4, deg=180, bevel=.03); cut(UP, .1, .14, red, y=-.02, s=2.75, deg=180, bevel=.06)
+    elif w == 'g_no':
+        for d in (45, -45): cut([(-.8, -.17), (.8, -.17), (.8, .17), (-.8, .17)], 0 if d > 0 else .02, .14, dark, deg=d, bevel=.05)
+        for d in (45, -45): cut([(-.72, -.09), (.72, -.09), (.72, .09), (-.72, .09)], .1 if d > 0 else .12, .14, red, deg=d, bevel=.04)
+    elif w == 'arrow1':
         arc(.72, .12, -68, 68, .1, .14, wood, -.32, .1); bar(-.05, .76, -.05, -.56, .03, .08, .03, st); arrow(-.1, .1, -90, .95, steel, wood, crim); seal('up')
     elif w == 'arrow2':
         tower(0, -.02, .86); out(0, 0, .66, .86, lamp, (0, 45, 135, 180, 225, 315))
@@ -328,7 +349,7 @@ def draw(w):
 for w in sys.argv[sys.argv.index('--') + 1:]:
     reset()
     draw(w)
-    for o in PARTS[2:]: o.data.transform(Matrix.Diagonal((.87, .87, 1, 1)))  # nothing touches the rim
+    for o in PARTS[2:] if not w.startswith('g_') else []: o.data.transform(Matrix.Diagonal((.87, .87, 1, 1)))  # nothing touches the rim
     size = (256, 256)
     studio(1.78, size, elev=89.9, az=0, clear=True)
     for o in bpy.data.objects:
