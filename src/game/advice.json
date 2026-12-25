@@ -1,17 +1,17 @@
 {
   "bones": ["steam","aurora","comet","winter","ballista","dragon","shard","thunder","pitch","spark"],
-  "hound": ["aurora","steam","winter","comet","ballista","dragon","shard","thunder","spark","pitch"],
-  "knight": ["steam","aurora","comet","winter","dragon","spark","thunder","shard","pitch","ballista"],
+  "hound": ["aurora","steam","comet","winter","ballista","dragon","shard","thunder","spark","pitch"],
+  "knight": ["aurora","steam","comet","winter","dragon","spark","thunder","shard","pitch","ballista"],
   "brute": ["steam","shard","aurora","pitch","dragon","comet","thunder","ballista","winter","spark"],
   "ghost": ["steam","comet","dragon","aurora","pitch","spark","shard","ballista","thunder","winter"],
-  "necro": ["steam","aurora","thunder","ballista","dragon","winter","comet","shard","pitch","spark"],
-  "maw": ["shard","pitch","ballista","thunder","dragon","comet","spark","steam","aurora","winter"],
-  "king": ["shard","thunder","pitch","ballista","comet","dragon","spark","aurora","steam","winter"],
+  "necro": ["steam","aurora","thunder","ballista","dragon","comet","winter","shard","pitch","spark"],
+  "maw": ["shard","pitch","thunder","ballista","dragon","comet","spark","steam","aurora","winter"],
+  "king": ["shard","thunder","pitch","comet","ballista","dragon","spark","aurora","steam","winter"],
   "drowned": ["aurora","steam","ballista","winter","comet","thunder","spark","dragon","shard","pitch"],
-  "warden": ["steam","comet","aurora","dragon","winter","ballista","thunder","spark","pitch","shard"],
+  "warden": ["steam","comet","aurora","dragon","ballista","winter","thunder","spark","pitch","shard"],
   "diver": ["aurora","steam","comet","winter","ballista","dragon","shard","spark","pitch","thunder"],
-  "singer": ["ballista","thunder","comet","spark","dragon","shard","steam","pitch","aurora","winter"],
+  "singer": ["steam","aurora","thunder","shard","ballista","dragon","spark","comet","winter","pitch"],
   "golem": ["steam","pitch","dragon","comet","ballista","thunder","aurora","spark","shard","winter"],
-  "jotun": ["pitch","dragon","comet","thunder","ballista","spark","shard","steam","aurora","winter"],
-  "morena": ["pitch","thunder","dragon","comet","ballista","spark","shard","steam","aurora","winter"]
+  "jotun": ["pitch","dragon","thunder","comet","ballista","spark","shard","steam","aurora","winter"],
+  "morena": ["pitch","thunder","dragon","ballista","comet","spark","shard","steam","aurora","winter"]
 }

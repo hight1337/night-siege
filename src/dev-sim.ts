@@ -80,7 +80,7 @@ function play(n: number, p: Pilot, seed: number, hard = 1, change: object = {}) 
     if (want.length) { if (free().length && s.gold >= COST[want[0]]) s.build(order(), want.shift()!); else if (!free().length) up = 9; continue; }
     if (spare.length > 1 && s.gold >= s.mergeCost) { const [a, b] = [...spare].sort((x, y) => BEST.indexOf(y.spot) - BEST.indexOf(x.spot)); if (s.merge(a, b)) { gi++; up++; } }
   }
-  return { won: s.state === 'won', stars: s.state === 'won' ? starsFor(s.lives, s.full) : 0, lives: s.lives / s.full, time: s.time, quiet, wave: s.wave, lost, rings: s.rings, casts: s.casts, merges: s.merges, gold: s.gold, sunk, kills: s.kills };
+  return { won: s.state === 'won', endless: s.state === 'play', stars: s.state === 'won' ? starsFor(s.lives, s.full) : 0, lives: s.lives / s.full, time: s.time, quiet, wave: s.wave, lost, rings: s.rings, casts: s.casts, merges: s.merges, gold: s.gold, sunk, kills: s.kills };
 }
 
 const MIX: MergeId[] = ['pitch', 'dragon', 'ballista', 'winter', 'spark', 'steam', 'comet'], SMART: MergeId[] = ['dragon', 'aurora', 'winter', 'comet', 'thunder', 'dragon'];
@@ -108,6 +108,6 @@ for (const name of names) {
   const p = PILOTS[name], r = Array.from({ length: runs }, (_, k) => play(n, p, k * 104729 + 7, 1, change)), avg = (f: (x: (typeof r)[0]) => number) => r.reduce((a, x) => a + f(x), 0) / runs;
   const waves = (change as any).waves ?? LEVELS[n - 1].waves;
   const m = margin(p), hard = Array.from({ length: runs }, (_, k) => play(n, p, k * 611953 + 3, m * 1.12, change));
-  out[name] = { edge: waves.map((_: unknown, w: number) => hard.reduce((a, x) => a + x.lost.filter(l => l === w + 1).length, 0) / runs), win: avg(x => +x.won), stars: avg(x => x.stars), margin: m, min: avg(x => x.time) / 60, quiet: avg(x => x.quiet), rings: avg(x => x.rings), casts: avg(x => x.casts), merges: avg(x => x.merges), gold: avg(x => x.gold), sunk: avg(x => x.sunk / x.kills), leaks: waves.map((_: unknown, w: number) => avg(x => x.lost.filter(l => l === w + 1).length)) };
+  out[name] = { edge: waves.map((_: unknown, w: number) => hard.reduce((a, x) => a + x.lost.filter(l => l === w + 1).length, 0) / runs), win: avg(x => +x.won), stars: avg(x => x.stars), margin: m, min: avg(x => x.time) / 60, quiet: avg(x => x.quiet), endless: avg(x => +x.endless), rings: avg(x => x.rings), casts: avg(x => x.casts), merges: avg(x => x.merges), gold: avg(x => x.gold), sunk: avg(x => x.sunk / x.kills), leaks: waves.map((_: unknown, w: number) => avg(x => x.lost.filter(l => l === w + 1).length)) };
 }
 console.log(JSON.stringify({ n, out }));

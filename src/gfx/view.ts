@@ -7,7 +7,7 @@ import { Route } from './route';
 import { ThinIce } from './ice';
 import KITS from './kits.json';
 import { GAITS } from './motion';
-import { Crowd, type Land, type Model, type ModelName, scatter, surface, Swarm } from './models';
+import { Crowd, type Land, type Model, type ModelName, type Models, scatter, surface, Swarm } from './models';
 import { quads, type Stage, T } from './stage';
 
 type Kit = { body: ModelName; head?: [ModelName, number]; float?: [ModelName, number]; archers?: [number, number] };
@@ -36,7 +36,7 @@ const MOODS: number[][] = [
 interface TV { tw: Tower; id: TowerId; level: number; group: THREE.Group; base: THREE.Mesh | null; body: THREE.Mesh; head: THREE.Mesh | null; float: THREE.Mesh | null; born: number; kick: number; yaw: number; hot: number; chained: number; seen: boolean; /** Winding up for the next shot, 0..1. */ charge: number; /** Seconds since it last had work. */ idle: number; pop: number; spin: number; jaw: number }
 interface Corpse { id: EnemyId; x: number; z: number; yaw: number; step: number; clock: number; seed: number; amp: number; t: number; /** Lands a last blow on the gate first. */ strike: boolean; frost: number; burn: number }
 /** What the picture remembers about a creature between frames. */
-interface Seen { act: number; blow: number; blowFor: number; amp: number; clock: number; yaw: number; foot: number }
+interface Seen { act: number; blow: number; blowFor: number; amp: number; clock: number; yaw: number; foot: number; /** Health when last seen, and how long the bar stays up after a wound. */ hp: number; bar: number }
 export interface Pointer { /** Spot under the cursor. */ hover: number; /** Spot whose menu is open. */ open: number; /** Range to draw: centre and radius. */ range: { x: number; z: number; r: number; next?: number; color: number } | null; ghost: { id: TowerId; spot: number } | null; /** Spots a merge can go to. */ mates: number[]; empty: boolean; /** A spell in hand over this point. */ spell: { id: SpellId; x: number; z: number; yaw: number } | null }
 
 /** Turns the state of the battle into a picture. Reads the simulation, never changes it. */
@@ -127,7 +127,7 @@ export class View {
     }
     if (models.shell && !this.swarms.shell) {
       // The crust is ice: whoever is inside shows through.
-      const s = (this.swarms.shell = new Swarm(stage, models.shell, 160, { rim: 0xbfeaff, rimGain: 0.7, lift: 0.08, env: 1.4 })), crust = s.mesh.material as THREE.MeshStandardNodeMaterial;
+      const s = (this.swarms.shell = new Swarm(stage, models.shell, 160, { rim: 0xbfeaff, rimGain: 0.7, lift: 0.08, env: 1.4, stark: true })), crust = s.mesh.material as THREE.MeshStandardNodeMaterial;
       crust.transparent = true; crust.opacityNode = T.normalViewGeometry.z.clamp(0, 1).oneMinus().mul(0.6).add(0.24); s.mesh.castShadow = false;
       this.root.add(s.mesh); s.begin(); s.put(0, -8, 0, 0, 0, 1, 1); s.end();
     }
@@ -162,10 +162,10 @@ export class View {
     });
     const ground = add(new THREE.Mesh(land.ground.geometry, g));
     ground.receiveShadow = true; ground.castShadow = true; ground.frustumCulled = false;
-    for (const name in land.scenery) add(scatter(S, M[name as ModelName], land.scenery[name], { glow: 3.2, sway: name === 'tuft' ? 0.16 : name === 'bush' ? 0.06 : name === 'reed' ? 0.12 : name.startsWith('tree') || name.startsWith('spruce') ? 0.012 : 0, shadow: name !== 'tuft' && name !== 'reed', snow: !NORTH.test(name) }));
-    add(scatter(S, M.spot, f.spots.map(([x, z]) => [x, 0, z, x * 7 + z, 1]), { shadow: false, snow: true }));
+    for (const name in land.scenery) add(scatter(S, M[name as ModelName], land.scenery[name], { glow: 3.2, sway: name === 'tuft' ? 0.16 : name === 'bush' ? 0.06 : name === 'reed' ? 0.12 : name.startsWith('tree') || name.startsWith('spruce') ? 0.012 : 0, shadow: name !== 'tuft' && name !== 'reed', snow: NORTH.test(name) ? 0 : 0.9 }));
+    add(scatter(S, M.spot, f.spots.map(([x, z]) => [x, 0, z, x * 7 + z, 1]), { shadow: false, snow: 0.6 }));
     const [fx, fz] = f.fort.at, yaw = f.fort.yaw;
-    add(scatter(S, M.fort, [[fx, 0, fz, yaw, 1]], { glow: 3, snow: true }));
+    add(scatter(S, M.fort, [[fx, 0, fz, yaw, 1]], { glow: 3, snow: 0.7 }));
     this.bellAt.set(fx + Math.sin(yaw) * -0.6, 8.3, fz + Math.cos(yaw) * -0.6);
     this.bell.position.copy(this.bellAt); this.bell.rotation.y = yaw;
 
@@ -190,7 +190,7 @@ export class View {
     if (!m) {
       const u = (k: string) => T.uniform(0).onObjectUpdate(({ object }: any) => object.userData[k] ?? 0), hot = u('hot'), ch = u('ch'), born = u('born'), sel = u('sel'), ghost = u('ghost'), charge = u('charge');
       const n = surface(this.stage, this.models[name], {
-        glow: hot.mul(1.4).add(charge.mul(1.5)).add(/ice|winter|shard/.test(name) ? 1.2 : 2.2), rim: 0x9fc4e8, rimGain: 0.22, snow: name !== 'bulwark',
+        glow: hot.mul(1.4).add(charge.mul(1.5)).add(/ice|winter|shard/.test(name) ? 1.2 : 2.2), rim: 0x9fc4e8, rimGain: 0.22, snow: name === 'bulwark' ? 0 : 0.3,
         tint: (b: any) => T.mix(b, b.dot(T.vec3(0.33)).mul(T.vec3(0.3, 0.5, 0.28)), ch.mul(0.8)),
         extra: (e: any) => {
           const edge = T.normalView.z.clamp(0, 1).oneMinus().pow(2);
@@ -235,15 +235,23 @@ export class View {
   }
   private remove(uid: number) { const t = this.towers.get(uid); if (t) { this.root.remove(t.group); this.towers.delete(uid); } }
 
-  /** Every pipeline the battle needs, drawn once under the loading screen so nothing stutters later. */
-  warm() {
-    const g = new THREE.Group();
+  /** Takes in the towers and creatures. They are drawn once far below the ground, so nothing stutters when they first appear. */
+  muster(army: Partial<Models>) {
+    Object.assign(this.models, army); this.people();
+    const g = new THREE.Group(); g.position.y = -60;
     for (const id in TOWERS) for (const l of [2, 3]) g.add(this.assemble(id as TowerId, l).group);
-    this.root.add(g);
-    for (const c of Object.values(this.crowds)) this.show(c);
+    g.add(new THREE.Mesh(this.models.bulwark.geometry, this.mat('bulwark')));
+    g.traverse(o => { o.frustumCulled = false; });
+    this.root.add(g); this.parade();
+    return () => { this.root.remove(g); };
+  }
+  /** One of every creature under the ground; the next ordinary frame clears them away. */
+  parade() { for (const c of Object.values(this.crowds)) this.show(c); }
+  /** Effects, ice and snow, drawn once under the loading screen for the same reason. */
+  warm() {
     for (const s of Object.values(this.swarms)) { s.begin(); s.put(0, -8, 0, 0, 0, 1, 1); s.end(); }
     this.ice.group.visible = true; const land = this.stage.snow.value; this.stage.showSnow(1);
-    return () => { this.root.remove(g); this.ice.group.visible = this.field.ice.length > 0; this.stage.showSnow(land); };
+    return () => { this.ice.group.visible = this.field.ice.length > 0; this.stage.showSnow(land); };
   }
 
   reset() {
@@ -430,7 +438,7 @@ export class View {
   private nova(t: Tower, c: number, gain: number, light: number, wide = 1) { const r = TOWERS[t.id].range * wide; this.fx.add(P.Ring, t.x, 0.16, t.z, 0, 0, 0, c, gain, r * 0.28, 4.1, 0.6); this.stage.flash(t.x, t.z, c, light, r * 1.3, 0.55); const v = this.towers.get(t.uid); if (v) v.kick = 1; }
   private wideRing(x: number, z: number, c: number) { for (let i = 0; i < 3; i++) this.fx.add(P.Ring, x, 0.2, z, 0, 0, 0, c, 0.35, 5, 7, 1.2, 2, i * 0.12); }
   private blow(e: Enemy, dur: number) { const v = this.look(e); v.blow = 0; v.blowFor = dur; }
-  private look(e: Enemy) { let v = this.seen.get(e); if (!v) this.seen.set(e, (v = { act: 0, blow: -1, blowFor: 1, amp: 0, clock: e.uid * 1.7, yaw: e.yaw, foot: 0 })); return v; }
+  private look(e: Enemy) { let v = this.seen.get(e); if (!v) this.seen.set(e, (v = { act: 0, blow: -1, blowFor: 1, amp: 0, clock: e.uid * 1.7, yaw: e.yaw, foot: 0, hp: e.hp + e.shell, bar: 0 })); return v; }
   private bury(e: Enemy, strike: boolean) { const v = this.look(e); this.corpses.push({ id: e.id, x: e.x, z: e.z, yaw: v.yaw, step: e.step, clock: v.clock, seed: e.uid * 2.39 % 6.28, amp: v.amp, t: 0, strike, frost: e.slowT > 0 ? 1 : 0, burn: e.burnT > 0 ? 1 : 0 }); }
   private die(e: Enemy) {
     const fx = this.fx, size = ENEMIES[e.id].size, y = this.head(e.id) * 0.5;
@@ -532,11 +540,15 @@ export class View {
         if (e.id === 'morena' && Math.random() < 0.5) { const a = this.clock * 1.6 + Math.random() * 6.28, r = 1.2 + Math.random() * 1.2; fx.add(P.Glow, e.x + Math.cos(a) * r, 0.3 + Math.random() * 3, e.z + Math.sin(a) * r, -Math.sin(a) * 2, 0.4, Math.cos(a) * 2, 0xc8f0ff, 1.3, 0.07, 0.5, 1.3, 0.5); }
         if (e.id === 'king' && Math.random() < 0.3) fx.add(P.Soul, e.x + (Math.random() - 0.5) * 2, 0.2, e.z + (Math.random() - 0.5) * 2, 0, 1.4, 0, 0x8dff5a, 1.1, 0.16, 0.5, 1.4, 0.5);
       }
-      if (burn) S.field.add(e.x, e.z, 1.7, 0xff6a20, 0.45);
-      if (e.id === 'king') S.field.add(e.x, e.z, 6.5, 0x6cff4a, 0.4); else if (e.id === 'necro') S.field.add(e.x, e.z, 3, 0x6cff4a, 0.5); else if (e.id === 'ghost') S.field.add(e.x, e.z, 2.2, 0x4ae8d8, 0.4); else if (e.id === 'singer') S.field.add(e.x, e.z, 3, 0x5cffc8, 0.4); else if (e.id === 'jotun' || e.id === 'morena') S.field.add(e.x, e.z, 6, 0x6cc8ff, 0.35);
+      // Snow throws every light back, so a glowing crowd needs far less of it there.
+      const dull = 1 - 0.6 * Math.min(1, S.snow.value);
+      if (burn) S.field.add(e.x, e.z, 1.7, 0xff6a20, 0.45 * dull);
+      if (e.id === 'king') S.field.add(e.x, e.z, 6.5, 0x6cff4a, 0.4); else if (e.id === 'necro') S.field.add(e.x, e.z, 3, 0x6cff4a, 0.5 * dull); else if (e.id === 'ghost') S.field.add(e.x, e.z, 2.2, 0x4ae8d8, 0.4 * dull); else if (e.id === 'singer') S.field.add(e.x, e.z, 3, 0x5cffc8, 0.4 * dull); else if (e.id === 'jotun' || e.id === 'morena') S.field.add(e.x, e.z, 6, 0x6cc8ff, 0.35);
       const k = Math.max(0, e.hp / e.max);
       const ice = e.shell > 0 ? e.shell / e.shellMax : 0;
-      if ((k < 0.995 || (ice > 0 && ice < 0.995)) && !def.boss && n < 300) { const size = 0.75 + def.size * 0.35; B.a.setXYZW(n, e.x, this.head(e.id) + 0.32, e.z, size); B.b.setXYZW(n++, k, 0.17, Math.min(1, k + e.hit * 0.08), ice); }
+      // The small fry show their health only while they are being hit: a crowd of bars hides the crowd.
+      const stout = def.hp >= 200, now = e.hp + e.shell; if (now < v.hp - 0.01) v.bar = 1.2; else v.bar -= gdt; v.hp = now;
+      if ((k < 0.995 || (ice > 0 && ice < 0.995)) && !def.boss && (stout || v.bar > 0) && n < 300) { const size = stout ? 0.75 + def.size * 0.35 : 0.72; B.a.setXYZW(n, e.x, this.head(e.id) + 0.32, e.z, size); B.b.setXYZW(n++, k, stout ? 0.17 : 0.12, Math.min(1, k + e.hit * 0.08), ice); }
     }
     for (const c of this.corpses) {
       const g = GAITS[body(c.id)], was = c.t; c.t += gdt;

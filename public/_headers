@@ -2,6 +2,14 @@
   Cache-Control: public, max-age=31536000, immutable
 /models/*
   Cache-Control: public, max-age=3600
+/ui/*
+  Cache-Control: public, max-age=3600
+/icons/*
+  Cache-Control: public, max-age=3600
+/foes/*
+  Cache-Control: public, max-age=3600
+/maps/*
+  Cache-Control: public, max-age=3600
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin

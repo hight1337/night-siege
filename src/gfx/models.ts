@@ -8,6 +8,8 @@ export interface Model { geometry: THREE.BufferGeometry; source: THREE.MeshStand
 export const CHARS = ['bones', 'hound', 'knight', 'ghost', 'brute', 'necro', 'king', 'archer', 'drowned', 'warden', 'diver', 'singer', 'golem', 'morena'] as const;
 /** Everything that is seen only on the frozen lake. It is fetched together with the first field of the lake. */
 export const LAKE_NAMES = ['drowned', 'warden', 'diver', 'singer', 'golem', 'morena', 'spruce_a', 'spruce_b', 'hut', 'boat', 'floe', 'reed', 'hole', 'rack', 'shell'] as const;
+/** What stands behind the title: the only models the player waits for. */
+const HOME_NAMES = ['fort', 'bell', 'spot', 'crypt', 'gate', 'tree_a', 'tree_b', 'grave_a', 'grave_b', 'grave_c', 'rock_a', 'rock_b', 'fence', 'lamp', 'ruin', 'bush', 'tuft', 'skulls', 'arrow', 'pot', 'dart', 'meteor', 'brand'] as const;
 export const MODEL_NAMES = [...CHARS, 'spot', 'tier2', 'tier3', 't_arrow', 't_fire', 't_ice', 't_bolt',
   'm_ballista', 'm_dragon', 'm_winter', 'm_thunder', 'm_pitch', 'm_shard', 'm_spark', 'm_steam', 'm_comet', 'm_aurora', 'h_ballista', 'h_dragon', 'f_ice', 'f_bolt', 'f_winter', 'f_thunder', 'f_comet', 'f_aurora',
   'fort', 'bell', 'crypt', 'gate', 'tree_a', 'tree_b', 'grave_a', 'grave_b', 'grave_c', 'rock_a', 'rock_b', 'fence', 'lamp', 'ruin', 'bush', 'tuft', 'skulls', 'arrow', 'pot', 'dart', 'meteor', 'brand', 'bulwark',
@@ -44,8 +46,10 @@ async function loadAll(names: readonly ModelName[], onStep?: () => void) {
   await Promise.all(names.map(async name => { out[name] = await load(name); onStep?.(); }));
   return out;
 }
-/** What every battle needs. */
-export const loadModels = (onStep: () => void) => loadAll(MODEL_NAMES.filter(n => !(LAKE_NAMES as readonly string[]).includes(n)), onStep);
+export const loadHome = (onStep: () => void) => loadAll(HOME_NAMES, onStep);
+/** Towers and creatures that every battle needs. They arrive while the player looks at the menu and the map. */
+const ARMY_NAMES = MODEL_NAMES.filter(n => ![...LAKE_NAMES, ...HOME_NAMES].includes(n as any));
+export const loadArmy = (onStep: (part: number) => void) => { let n = 0; return loadAll(ARMY_NAMES, () => onStep(++n / ARMY_NAMES.length)); };
 let lake: Promise<Models> | null = null;
 const loadLake = () => (lake ??= loadAll(LAKE_NAMES).catch(e => { lake = null; throw e; }));
 /** Where every tree and grave of a field stands: x, y, z, turn, size. */
@@ -56,7 +60,7 @@ export async function loadLand(id: number): Promise<Land> {
   return { id, ground, scenery, more };
 }
 
-export interface Look { glow?: number | any; rim?: number; rimGain?: number; env?: number; tint?: any; extra?: (base: any) => any; night?: number; /** Snow settles on whatever faces up when the land is white. */ snow?: boolean; /** Own light, so a figure stands out from the night. */ lift?: number }
+export interface Look { glow?: number | any; rim?: number; rimGain?: number; env?: number; tint?: any; extra?: (base: any) => any; night?: number; /** Snow settles on whatever faces up when the land is white: how thick, from 0 to 1. */ snow?: number; /** Must stay darker than snow: on white land its own light, shine and fire light are held back. */ stark?: boolean; /** Own light, so a figure stands out from the night. */ lift?: number }
 
 /** Blender's baked maps under moonlight, plus everything the light field says about this point. */
 export function surface(stage: Stage, model: Model, o: Look = {}) {
@@ -68,18 +72,21 @@ export function surface(stage: Stage, model: Model, o: Look = {}) {
   m.envMapIntensity = o.env ?? 1;
   let base = T.texture(s.map!).rgb;
   if (o.tint) base = o.tint(base);
+  const white = stage.snow.min(1), hold = o.stark ? white.mul(0.62).oneMinus() : T.float(1);
+  if (o.stark) base = T.mix(base, base.pow(1.15).mul(0.74), white);
   if (o.snow) {
     const w = T.positionWorld, drift = T.mx_noise_float(w.mul(2.3)).mul(0.28), lie = T.smoothstep(0.42, 0.78, T.normalWorldGeometry.y.add(drift)).mul(stage.snow);
-    base = T.mix(base, T.vec3(0.62, 0.72, 0.84), lie.mul(0.9));
+    base = T.mix(base, T.vec3(0.62, 0.72, 0.84), lie.mul(o.snow));
   }
   m.colorNode = T.vec4(base, 1);
   // Fire light has no direction in the field, so upward and camera-facing sides simply get more of it.
   const n = T.normalWorld, soft = n.y.mul(0.3).add(n.z.mul(0.25)).add(0.62).clamp(0.2, 1.1);
   const ao = T.texture(s.roughnessMap!).r;
-  let e = base.mul(stage.glowAt()).mul(soft).mul(ao).mul(o.night ?? 1);
+  const lit = stage.glowAt();
+  let e = base.mul(o.stark ? lit.div(lit.mul(white).mul(1.4).add(1)) : lit).mul(soft).mul(ao).mul(o.night ?? 1);
   if (s.emissiveMap) e = e.add(T.texture(s.emissiveMap).rgb.mul(o.glow ?? 2.4));
-  if (o.lift) e = e.add(base.pow(0.8).mul(T.vec3(0.92, 1, 1.08)).mul(o.lift).mul(ao));
-  if (o.rim) e = e.add(T.color(o.rim).mul(T.normalViewGeometry.z.clamp(0, 1).oneMinus().pow(2.4)).mul(o.rimGain ?? 0.5));
+  if (o.lift) e = e.add(base.pow(0.8).mul(T.vec3(0.92, 1, 1.08)).mul(o.lift).mul(hold).mul(ao));
+  if (o.rim) e = e.add(T.color(o.rim).mul(T.normalViewGeometry.z.clamp(0, 1).oneMinus().pow(2.4)).mul(o.rimGain ?? 0.5).mul(hold));
   if (o.extra) e = o.extra(e);
   m.emissiveNode = e;
   return m;
@@ -124,9 +131,9 @@ export class Crowd {
     // Burning: tongues climb the body and leave it readable in between.
     const lick = T.smoothstep(0.52, 0.86, T.mx_noise_float(local.mul(T.vec3(7, 4, 7)).sub(T.vec3(0, stage.time.mul(3.4), 0))).mul(0.5).add(0.5));
     const m = surface(stage, model, {
-      ...o,
+      ...o, stark: true,
       tint: (b: any) => T.mix(T.mix(b, T.vec3(0.42, 0.72, 1).mul(b.dot(T.vec3(0.33)).mul(0.9).add(0.22)), fx.y), b.mul(0.35), dead.mul(0.7)),
-      extra: (e: any) => e.mul(dead.mul(2).oneMinus().clamp(0, 1)).add(T.vec3(1, 0.9, 0.75).mul(fx.x.mul(0.3))).add(T.mix(T.vec3(0.9, 0.13, 0.02), T.vec3(1.5, 0.75, 0.16), lick).mul(lick.mul(0.85).add(0.07)).mul(fx.z))
+      extra: (e: any) => e.mul(dead.mul(2).oneMinus().clamp(0, 1)).add(T.vec3(1, 0.9, 0.75).mul(fx.x.mul(0.3))).add(T.mix(T.vec3(0.9, 0.13, 0.02), T.vec3(1.5, 0.75, 0.16), lick).mul(lick.mul(0.85).add(0.07)).mul(fx.z).mul(stage.snow.min(1).mul(0.35).oneMinus()))
         .add(T.mix(T.vec3(0.35, 1, 0.2), T.vec3(0.2, 0.8, 1.15), stage.snow.min(1)).mul(T.smoothstep(0.1, 0, nz.sub(cut))).mul(T.smoothstep(g.gone - 0.04, g.gone + 0.08, dead)).mul(2.2)),
     });
     m.opacityNode = T.select(nz.greaterThan(cut.mul(1.05)), 1, 0);

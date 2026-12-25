@@ -9,7 +9,7 @@ import { LEVELS, PLACES, placeOf } from './game/levels';
 import { FIELDS } from './game/path';
 import { Lessons, type Tip } from './lessons';
 import { type Ev, Sim, type Tower } from './game/sim';
-import { type Land, loadLand, loadModels } from './gfx/models';
+import { type Land, loadArmy, loadHome, loadLand } from './gfx/models';
 import { Stage } from './gfx/stage';
 import { View } from './gfx/view';
 import { save } from './save';
@@ -36,20 +36,28 @@ async function askPhone() {
   note.remove(); bar.style.display = '';
 }
 
+/** Fetches pictures of the interface ahead of time. A missing one is no reason to stop the game. */
+const kept: HTMLImageElement[] = []; // the browser forgets a picture nobody holds
+function pictures(...names: string[]) { return Promise.all(names.map(n => { const i = new Image(); kept.push(i); i.src = `./ui/${n}.webp`; return i.decode().catch(() => {}); })); }
+
 async function start() {
   await askPhone();
   // ---------------------------------------------------------------- loading
   const stage = new Stage(canvas);
   await stage.init();
+  const camp = new Campaign();
+  // Frames, buttons and the map come before the towers, so no screen of the menu opens half bare.
+  const dressed = pictures(`map${PLACES.indexOf(camp.place) + 1}`, 'panel', 'hide', 'btn', 'btn_hot', 'btn_off', 'dish', 'dish_hot', 'lock', 'star', 'star_off', 'coin');
   let got = 0;
   const HOME = 8, home = loadLand(HOME); // the fortress of the King's barrow stands behind the title
-  const models = await loadModels(() => { track.style.width = `${80 * (1 - 0.94 ** ++got)}%`; });
+  const models = await loadHome(() => { track.style.width = `${80 * (1 - 0.88 ** ++got)}%`; });
   const view = new View(stage, models);
   view.setLand(await home);
   const cold = view.warm();
   track.style.width = '88%';
   await stage.compile();
   cold();
+  await dressed;
   track.style.width = '100%';
 
   const mix = new Mixer(), music = new Music(mix), sfx = new Sfx(mix);
@@ -77,16 +85,15 @@ async function start() {
     pause: () => pause(), book: () => book(), foe: id => { if (bestiary.has(id)) { sfx.ui('click'); book('foes', id); } else sfx.ui('deny'); },
     sound: n => sfx.ui(n),
   });
-  const camp = new Campaign();
   const screens = new Screens(ui, {
-    fight, map: toMap, resume: () => setPaused(false), again: () => fight(sim!.level.n), lesson: () => void travel(LEVELS[0].field, () => { lessons.again(); play(1); }), title: toTitle, soon: n => void soon(LEVELS[n - 1].field).catch(() => {}),
+    fight, map: toMap, resume: () => setPaused(false), again: () => fight(sim!.level.n), lesson: () => void travel(LEVELS[0].field, () => { lessons.again(); play(1); }, true), title: toTitle, soon: n => void soon(LEVELS[n - 1].field).catch(() => {}),
     sound: n => sfx.ui(n),
     volume: (k, v) => mix.setVolume(k, v), shake: v => { shake = stage.shakeScale = v; save.set('siege.shake', String(v)); },
   }, camp, () => ({ ...mix.volume, shake }));
 
   // ---------------------------------------------------------------- between battles
   /** A dark cloth over the change of battlefields. */
-  const cloth = document.createElement('div'); cloth.className = 'cloth'; ui.append(cloth);
+  const cloth = document.createElement('div'); cloth.className = 'cloth'; cloth.innerHTML = '<p>Готовим башни</p><div class="track"><i></i></div>'; ui.append(cloth);
   const pauseFor = (ms: number) => new Promise(r => setTimeout(r, ms));
   let moving = false, ahead: { id: number; land: Promise<Land> } | null = null, outcome: Outcome | null = null;
   /** Starts loading a battlefield before it is needed. */
@@ -94,11 +101,18 @@ async function start() {
     if (ahead?.id !== id) { const land = loadLand(id); ahead = { id, land }; land.catch(() => { if (ahead?.land === land) ahead = null; }); }
     return ahead!.land;
   }
-  async function travel(field: number, then: () => void) {
+  let army: Promise<void> | null = null, armed = false;
+  /** Brings the towers and creatures; asked again after a failure, it tries again. */
+  const arm = () => (army ??= (async () => {
+    const cold = view.muster(await loadArmy(part => { $('.track i', cloth).style.width = `${part * 100}%`; }));
+    await stage.compile(); view.parade(); stage.render(); cold();
+    armed = true; cloth.classList.remove('wait');
+  })().catch(err => { army = null; throw err; }));
+  async function travel(field: number, then: () => void, battle = false) {
     if (moving) return;
-    moving = true; cloth.classList.add('on');
+    moving = true; cloth.classList.add('on'); cloth.classList.toggle('wait', battle && !armed);
     try {
-      const [land] = await Promise.all([view.landId === field ? null : soon(field), pauseFor(320)]);
+      const [land] = await Promise.all([view.landId === field ? null : soon(field), pauseFor(320), battle ? arm() : null]);
       if (land) { ahead = null; clear(); view.setLand(land); await stage.compile(); }
       then();
       await pauseFor(60);
@@ -113,7 +127,7 @@ async function start() {
     view.reset(); hud.closeMenu(); hud.show(false); setPaused(false); stage.gold = 0; stage.zoom = 1; stage.pan.set(0, 0);
     if (G) G.sim = null;
   }
-  function fight(n: number) { void travel(LEVELS[n - 1].field, () => play(n)); }
+  function fight(n: number) { void travel(LEVELS[n - 1].field, () => play(n), true); }
   function play(n: number) {
     clear(); screens.close(false); screens.hide(); hud.forget(); speed = 1;
     sim = new Sim(LEVELS[n - 1], camp.powers); sim.rest = 1e6; // the first wave waits for the player
@@ -353,6 +367,8 @@ async function start() {
 
   stage.cutTo(1); stage.fade(1); screens.showTitle(); music.start(); music.setScene('menu');
   curtain.classList.add('done'); setTimeout(() => curtain.remove(), 800);
+  void pictures('keep');
+  arm().catch(err => console.warn('towers will be asked for again', err));
   let last = performance.now();
   stage.renderer.setAnimationLoop(() => {
     const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000);

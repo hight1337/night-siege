@@ -6,7 +6,7 @@ export interface Enemy {
   uid: number; id: EnemyId; road: number; d: number; lane: number; hp: number; max: number; x: number; z: number; yaw: number;
   slow: number; slowT: number; hold: number; burn: number; burnT: number; /** Killed while marked: bursts into ice. */ brittle: number;
   /** Metres of throw-back still to travel. */ push: number;
-  dead: boolean; t: number; cast: number; step: number; hit: number; stage: number; stun: number; worth: boolean; /** Held up by a wall or open water. */ wall: boolean; /** Ice shell left, and how much there was. */ shell: number; shellMax: number; /** Swims below the ice, out of reach. */ under: boolean;
+  dead: boolean; t: number; cast: number; step: number; hit: number; stage: number; stun: number; worth: boolean; /** No song helps it before this moment. */ sung: number; /** Held up by a wall or open water. */ wall: boolean; /** Ice shell left, and how much there was. */ shell: number; shellMax: number; /** Swims below the ice, out of reach. */ under: boolean;
 }
 export interface Tower { uid: number; id: TowerId; spot: number; x: number; z: number; level: number; cd: number; yaw: number; spent: number; chained: number; hot: number; kills: number; /** Attacks so far. */ n: number }
 export interface Shot { uid: number; kind: 'arrow' | 'pitch' | 'shard' | 'spark' | 'pot' | 'comet' | 'pierce'; x: number; y: number; z: number; px: number; py: number; pz: number; tx: number; tz: number; from: [number, number, number]; target: Enemy | null; t: number; life: number; dmg: number; tower: Tower; hits?: Set<number>; dx: number; dz: number; dead: boolean }
@@ -238,7 +238,7 @@ export class Sim {
   spawn(id: EnemyId, road: number, d: number, worth: boolean) {
     const def = ENEMIES[id], L = this.level, hp = def.hp * L.hp * (def.boss ? 1 : 1 + L.grow * (Math.max(1, this.wave) - 1));
     const wide = def.boss ? 0 : id === 'brute' || id === 'golem' ? 0.35 : 0.85;
-    const e: Enemy = { uid: this.uid++, id, road, d, lane: (this.rnd() * 2 - 1) * wide, hp, max: hp, x: 0, z: 0, yaw: 0, slow: 1, slowT: 0, hold: 0, burn: 0, burnT: 0, brittle: 0, push: 0, dead: false, t: 0, cast: 3, step: this.rnd() * 6, hit: 0, stage: 0, stun: 0, worth, wall: false, shell: hp * (def.shell ?? 0), shellMax: hp * (def.shell ?? 0), under: false };
+    const e: Enemy = { uid: this.uid++, id, road, d, lane: (this.rnd() * 2 - 1) * wide, hp, max: hp, x: 0, z: 0, yaw: 0, slow: 1, slowT: 0, hold: 0, burn: 0, burnT: 0, brittle: 0, push: 0, dead: false, t: 0, cast: 3, step: this.rnd() * 6, hit: 0, stage: 0, stun: 0, worth, sung: 0, wall: false, shell: hp * (def.shell ?? 0), shellMax: hp * (def.shell ?? 0), under: false };
     this.field.roads[road].at(d, e.lane, e);
     this.enemies.push(e);
     this.events.push({ k: worth ? 'spawn' : 'raise', e });
@@ -268,8 +268,9 @@ export class Sim {
         for (let i = 0; i < CHAINS.summon; i++) this.spawn('bones', e.road, Math.max(0, e.d - 1.5 + i * 0.6), false);
       }
       if (e.id === 'singer' && e.hold <= 0 && !e.under && (e.cast -= dt) <= 0) {
-        const hurt = this.near(e.x, e.z, SONG.r).filter(o => o !== e && !ENEMIES[o.id].boss && o.hp < o.max);
-        if (hurt.length) { e.cast = SONG.every; e.stun = 0.8; this.events.push({ k: 'song', e }); for (const o of hurt) { o.hp = Math.min(o.max, o.hp + o.max * SONG.heal); this.events.push({ k: 'healed', e: o }); } } else e.cast = 0.4;
+        // Singers never heal one another, and songs do not add up: otherwise a few of them held up by cold outlive any defence.
+        const hurt = this.near(e.x, e.z, SONG.r).filter(o => o.id !== 'singer' && !ENEMIES[o.id].boss && o.hp < o.max && this.time >= o.sung);
+        if (hurt.length) { e.cast = SONG.every; e.stun = 0.8; this.events.push({ k: 'song', e }); for (const o of hurt) { o.sung = this.time + SONG.every; o.hp = Math.min(o.max, o.hp + o.max * SONG.heal); this.events.push({ k: 'healed', e: o }); } } else e.cast = 0.4;
       }
       if (e.id === 'jotun' && e.stage < STOMP.at.length && e.hp < e.max * STOMP.at[e.stage]) {
         e.stage++; e.stun = 2; e.hold = 0;

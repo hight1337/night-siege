@@ -242,8 +242,8 @@ input[type='range']::-moz-range-thumb { width: 1.6rem; height: 1.6rem; border: 0
 
 .load { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.6rem; background: #05080c; text-align: center; transition: opacity 0.7s; }
 .load img { width: min(34rem, 70vw); }
-.load .track { width: min(22rem, 60vw); height: 0.5rem; background: #18222d; border-radius: 0.25rem; overflow: hidden; }
-.load .track i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--bronze), var(--candle)); transition: width 0.2s; }
+.track { width: min(22rem, 60vw); height: 0.5rem; background: #18222d; border-radius: 0.25rem; overflow: hidden; }
+.track i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--bronze), var(--candle)); transition: width 0.2s; }
 .load.done { opacity: 0; }
 .load p { max-width: 32rem; padding: 0 1rem; }
 .load .btn { pointer-events: auto; }
@@ -376,6 +376,10 @@ input[type='range']::-moz-range-thumb { width: 1.6rem; height: 1.6rem; border: 0
 
 .cloth { position: absolute; inset: 0; background: #05080c; opacity: 0; pointer-events: none; transition: opacity 0.3s; z-index: 9; }
 .cloth.on { opacity: 1; pointer-events: auto; }
+.cloth { display: grid; place-content: center; justify-items: center; gap: 1rem; }
+.cloth > * { visibility: hidden; }
+.cloth.wait > * { visibility: visible; }
+.cloth p { font-size: 1.15rem; }
 .panel > p, .body p { text-wrap: balance; }
 .hud.done .news { opacity: 0; transition: opacity 0.4s; }
 
